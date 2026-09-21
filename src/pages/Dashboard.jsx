@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { useNavigate } from "react-router-dom";
 import {
   User,
@@ -11,7 +11,6 @@ import {
   QrCode,
   Download,
   Plus,
-  Trash2,
   CheckCircle,
   Clock,
   Send,
@@ -19,16 +18,26 @@ import {
   Loader2,
   AlertCircle,
   CheckCircle2,
+  Paperclip,
+  Image as ImageIcon,
+  FileText,
+  ChevronLeft,
+  ChevronRight,
+  AlertTriangle,
 } from "lucide-react";
 import {
   getTodayAttendance,
   punchOutEmployee,
 } from "../service/api/attendance";
 import { getEmployeeProfile } from "../service/api/auth";
+import { uploadDailyTask, getDailyTasks } from "../service/api/task";
+import { getMySalary } from "../service/api/salary";
 import logo from "../assets/logo.png";
 
 const Dashboard = () => {
   const navigate = useNavigate();
+  const fileInputRef = useRef(null);
+
   const [activeTab, setActiveTab] = useState("tasks");
   const [punchInTime, setPunchInTime] = useState("");
   const [workSeconds, setWorkSeconds] = useState(0);
@@ -41,34 +50,29 @@ const Dashboard = () => {
     type: "success",
   });
 
-  const [tasks, setTasks] = useState([
-    {
-      id: 1,
-      text: "Review UI components for Ecurve CRM",
-      priority: "High",
-      done: true,
-    },
-    {
-      id: 2,
-      text: "Fix navigation active state issue in ERP",
-      priority: "Medium",
-      done: false,
-    },
-    {
-      id: 3,
-      text: "Design employee ID Card preview template",
-      priority: "High",
-      done: false,
-    },
-    {
-      id: 4,
-      text: "Submit daily sprint progress report",
-      priority: "Low",
-      done: false,
-    },
-  ]);
-  const [newTaskText, setNewTaskText] = useState("");
-  const [newTaskPriority, setNewTaskPriority] = useState("Medium");
+  const [tasks, setTasks] = useState([]);
+  const [tasksLoading, setTasksLoading] = useState(false);
+  const [taskSubmitLoading, setTaskSubmitLoading] = useState(false);
+  const [selectedFilterDate, setSelectedFilterDate] = useState(
+    new Date().toISOString().split("T")[0],
+  );
+
+  const [salaryData, setSalaryData] = useState(null);
+  const [salaryLoading, setSalaryLoading] = useState(false);
+
+  const [currentPage, setCurrentPage] = useState(1);
+  const [itemsPerPage] = useState(5);
+
+  const [taskForm, setTaskForm] = useState({
+    projectName: "",
+    title: "",
+    description: "",
+    category: "Other",
+    priority: "Medium",
+    dueDate: new Date().toISOString().split("T")[0],
+    image: null,
+  });
+  const [previewImage, setPreviewImage] = useState(null);
 
   const [leaveForm, setLeaveForm] = useState({
     type: "Casual Leave",
@@ -95,6 +99,53 @@ const Dashboard = () => {
     },
   ]);
 
+  const showNotification = (message, type = "success") => {
+    setToast({ show: true, message, type });
+    setTimeout(() => {
+      setToast({ show: false, message: "", type: "success" });
+    }, 3500);
+  };
+
+  const fetchTasks = async (date) => {
+    setTasksLoading(true);
+    try {
+      const targetDate = date || selectedFilterDate;
+      const res = await getDailyTasks({ date: targetDate });
+
+      if (res?.success && Array.isArray(res?.tasks)) {
+        setTasks(res.tasks);
+      } else if (res?.success && Array.isArray(res?.data)) {
+        setTasks(res.data);
+      } else if (Array.isArray(res?.tasks)) {
+        setTasks(res.tasks);
+      } else if (Array.isArray(res)) {
+        setTasks(res);
+      } else {
+        setTasks([]);
+      }
+    } catch (err) {
+      setTasks([]);
+    } finally {
+      setTasksLoading(false);
+    }
+  };
+
+  const fetchSalary = async () => {
+    setSalaryLoading(true);
+    try {
+      const res = await getMySalary();
+      if (res?.success && res?.hasSalary && res?.data) {
+        setSalaryData(res.data);
+      } else {
+        setSalaryData(null);
+      }
+    } catch (err) {
+      setSalaryData(null);
+    } finally {
+      setSalaryLoading(false);
+    }
+  };
+
   useEffect(() => {
     const fetchProfile = async () => {
       try {
@@ -115,10 +166,9 @@ const Dashboard = () => {
       }
     };
 
-    const fetchTodayAttendance = async () => {
+    const fetchTodayAttendanceData = async () => {
       try {
         const res = await getTodayAttendance();
-
         if (res?.success && res?.data) {
           const data = res.data;
           setTodayAttendance(data);
@@ -145,7 +195,9 @@ const Dashboard = () => {
     };
 
     fetchProfile();
-    fetchTodayAttendance();
+    fetchTodayAttendanceData();
+    fetchTasks(selectedFilterDate);
+    fetchSalary();
 
     const interval = setInterval(() => {
       setWorkSeconds((prev) => prev + 1);
@@ -153,6 +205,17 @@ const Dashboard = () => {
 
     return () => clearInterval(interval);
   }, []);
+
+  useEffect(() => {
+    setCurrentPage(1);
+    fetchTasks(selectedFilterDate);
+  }, [selectedFilterDate]);
+
+  useEffect(() => {
+    if (activeTab === "salary") {
+      fetchSalary();
+    }
+  }, [activeTab]);
 
   const formatTimer = (totalSec) => {
     const h = String(Math.floor(totalSec / 3600)).padStart(2, "0");
@@ -165,57 +228,87 @@ const Dashboard = () => {
     setPunchOutLoading(true);
     try {
       const res = await punchOutEmployee();
-
-      setToast({
-        show: true,
-        message: res?.message || "Punched out successfully!",
-        type: "success",
-      });
-
+      showNotification(res?.message || "Punched out successfully!", "success");
       localStorage.removeItem("punchInTime");
       localStorage.removeItem("punchInTimestamp");
-
       setTimeout(() => {
         navigate("/punch-in");
       }, 1800);
     } catch (err) {
-      setToast({
-        show: true,
-        message:
-          err.response?.data?.message ||
-          "Failed to punch out. Please try again.",
-        type: "error",
-      });
-
-      setTimeout(() => {
-        setToast({ show: false, message: "", type: "success" });
-      }, 3500);
+      showNotification(
+        err.response?.data?.message || "Failed to punch out. Please try again.",
+        "error",
+      );
     } finally {
       setPunchOutLoading(false);
     }
   };
 
-  const handleAddTask = (e) => {
+  const handleFileChange = (e) => {
+    const file = e.target.files[0];
+    if (file) {
+      setTaskForm({ ...taskForm, image: file });
+      setPreviewImage(URL.createObjectURL(file));
+    }
+  };
+
+  const handleRemoveImage = () => {
+    setTaskForm({ ...taskForm, image: null });
+    setPreviewImage(null);
+    if (fileInputRef.current) {
+      fileInputRef.current.value = "";
+    }
+  };
+
+  const handleCreateTask = async (e) => {
     e.preventDefault();
-    if (!newTaskText.trim()) return;
-    setTasks([
-      ...tasks,
-      {
-        id: Date.now(),
-        text: newTaskText.trim(),
-        priority: newTaskPriority,
-        done: false,
-      },
-    ]);
-    setNewTaskText("");
-  };
 
-  const toggleTask = (id) => {
-    setTasks(tasks.map((t) => (t.id === id ? { ...t, done: !t.done } : t)));
-  };
+    if (
+      !taskForm.projectName.trim() ||
+      !taskForm.title.trim() ||
+      !taskForm.description.trim()
+    ) {
+      showNotification("Please fill all required fields", "error");
+      return;
+    }
 
-  const deleteTask = (id) => {
-    setTasks(tasks.filter((t) => t.id !== id));
+    setTaskSubmitLoading(true);
+    try {
+      const res = await uploadDailyTask({
+        projectName: taskForm.projectName.trim(),
+        title: taskForm.title.trim(),
+        description: taskForm.description.trim(),
+        category: taskForm.category,
+        priority: taskForm.priority,
+        dueDate: taskForm.dueDate,
+        image: taskForm.image,
+      });
+
+      if (res?.success || res?.task) {
+        showNotification(res?.message || "Task uploaded successfully!");
+        setTaskForm({
+          projectName: "",
+          title: "",
+          description: "",
+          category: "Other",
+          priority: "Medium",
+          dueDate: new Date().toISOString().split("T")[0],
+          image: null,
+        });
+        setPreviewImage(null);
+        if (fileInputRef.current) fileInputRef.current.value = "";
+        fetchTasks(selectedFilterDate);
+      } else {
+        showNotification(res?.message || "Failed to add task", "error");
+      }
+    } catch (err) {
+      showNotification(
+        err.response?.data?.message || "Error submitting daily task",
+        "error",
+      );
+    } finally {
+      setTaskSubmitLoading(false);
+    }
   };
 
   const handleApplyLeave = (e) => {
@@ -227,6 +320,21 @@ const Dashboard = () => {
     ]);
     setLeaveForm({ type: "Casual Leave", from: "", to: "", reason: "" });
   };
+
+  const filteredTasks = tasks.filter((t) => {
+    if (!selectedFilterDate) return true;
+    const taskDate = (t.createdAt || t.dueDate || "").split("T")[0];
+    return taskDate ? taskDate === selectedFilterDate : true;
+  });
+
+  const totalPages = Math.ceil(filteredTasks.length / itemsPerPage) || 1;
+  const indexOfLastItem = currentPage * itemsPerPage;
+  const indexOfFirstItem = indexOfLastItem - itemsPerPage;
+  const currentTasks = filteredTasks.slice(indexOfFirstItem, indexOfLastItem);
+
+  const completedCount = filteredTasks.filter(
+    (t) => t.status === "Completed",
+  ).length;
 
   const empName = employee?.name || "Rahul Sharma";
   const empDesignation = employee?.designation || "Full Stack Developer";
@@ -250,14 +358,14 @@ const Dashboard = () => {
     : "20 Sep 2026";
 
   return (
-    <div className="min-h-screen w-full bg-white flex flex-col overflow-x-hidden relative">
+    <div className="min-h-screen w-full bg-slate-50/50 flex flex-col overflow-x-hidden relative text-slate-800 antialiased">
       {toast.show && (
-        <div className="fixed top-6 left-1/2 -translate-x-1/2 sm:left-auto sm:right-6 sm:translate-x-0 z-[9999] flex items-center gap-3 bg-white px-6 py-4 rounded-2xl shadow-2xl transition-all duration-300 border border-emerald-200 text-emerald-700 shadow-emerald-500/20">
+        <div className="fixed top-6 left-1/2 -translate-x-1/2 sm:left-auto sm:right-6 sm:translate-x-0 z-[9999] flex items-center gap-3 bg-white px-5 py-3.5 rounded-2xl shadow-xl transition-all duration-300 border border-slate-100">
           <div
-            className={`h-9 w-9 rounded-full flex items-center justify-center shrink-0 ${
+            className={`h-9 w-9 rounded-xl flex items-center justify-center shrink-0 ${
               toast.type === "success"
-                ? "bg-emerald-100 text-emerald-600"
-                : "bg-rose-100 text-rose-600"
+                ? "bg-emerald-50 text-emerald-600"
+                : "bg-rose-50 text-rose-600"
             }`}
           >
             {toast.type === "success" ? (
@@ -267,8 +375,8 @@ const Dashboard = () => {
             )}
           </div>
           <div>
-            <p className="text-sm font-bold text-slate-800">
-              {toast.type === "success" ? "Punch Out Confirmed" : "Error"}
+            <p className="text-xs font-bold text-slate-800">
+              {toast.type === "success" ? "Success" : "Notification"}
             </p>
             <p className="text-xs text-slate-500 font-medium">
               {toast.message}
@@ -277,21 +385,21 @@ const Dashboard = () => {
         </div>
       )}
 
-      <nav className="sticky top-0 z-30 w-full bg-white/90 backdrop-blur-md border-b border-slate-100 px-4 sm:px-8 py-3.5 flex items-center justify-between">
+      <nav className="sticky top-0 z-30 w-full bg-white/90 backdrop-blur-md border-b border-slate-200/80 px-4 sm:px-8 py-3.5 flex items-center justify-between">
         <div className="flex items-center gap-3">
           <img src={logo} alt="Ecurve Logo" className="h-9 object-contain" />
           <div className="hidden md:block pl-3 border-l border-slate-200">
-            <h1 className="text-sm font-bold text-slate-800 leading-tight">
+            <h1 className="text-sm font-bold text-slate-900 leading-tight">
               ECURVE DIGITAL
             </h1>
-            <p className="text-xs text-slate-400">
+            <p className="text-[11px] text-slate-400">
               Enterprise Resource Planning
             </p>
           </div>
         </div>
 
         <div className="flex items-center gap-4">
-          <div className="hidden sm:flex items-center gap-2 bg-slate-50 border border-slate-200 px-3.5 py-1.5 rounded-xl text-xs font-medium text-slate-600">
+          <div className="hidden sm:flex items-center gap-2 bg-slate-100/70 border border-slate-200/80 px-3.5 py-1.5 rounded-xl text-xs font-medium text-slate-600">
             <Clock className="h-3.5 w-3.5 text-sky-500" />
             <span>
               Shift:{" "}
@@ -304,7 +412,7 @@ const Dashboard = () => {
           <button
             onClick={handlePunchOut}
             disabled={punchOutLoading}
-            className="flex items-center gap-2 px-4 py-2 bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-200 text-xs font-bold rounded-xl transition-all cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
+            className="flex items-center gap-2 px-4 py-2 bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-200/80 text-xs font-bold rounded-xl transition-all cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
           >
             {punchOutLoading ? (
               <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -316,7 +424,7 @@ const Dashboard = () => {
         </div>
       </nav>
 
-      <div className="w-full bg-slate-50/70 border-b border-slate-100 px-4 sm:px-8 overflow-x-auto">
+      <div className="w-full bg-white border-b border-slate-200/80 px-4 sm:px-8 overflow-x-auto">
         <div className="flex items-center gap-2 py-2.5 max-w-6xl mx-auto">
           {[
             { id: "tasks", label: "Daily Tasks", icon: CheckSquare },
@@ -334,8 +442,8 @@ const Dashboard = () => {
                 onClick={() => setActiveTab(tab.id)}
                 className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold whitespace-nowrap transition-all cursor-pointer ${
                   active
-                    ? "bg-sky-500 text-white shadow-md shadow-sky-500/25"
-                    : "bg-white text-slate-600 hover:bg-slate-100 border border-slate-200/80"
+                    ? "bg-sky-500 text-white shadow-sm shadow-sky-500/20"
+                    : "bg-slate-50 text-slate-600 hover:bg-slate-100 border border-slate-200/70"
                 }`}
               >
                 <Icon className="h-3.5 w-3.5" />
@@ -352,7 +460,7 @@ const Dashboard = () => {
             <div className="flex items-center gap-4">
               <div className="relative flex items-center justify-center">
                 <span className="absolute inline-flex h-12 w-12 rounded-full bg-emerald-400 opacity-30 animate-ping"></span>
-                <div className="relative h-11 w-11 rounded-2xl bg-emerald-500 text-white flex items-center justify-center shadow-lg shadow-emerald-500/30">
+                <div className="relative h-11 w-11 rounded-2xl bg-emerald-500 text-white flex items-center justify-center shadow-md shadow-emerald-500/20">
                   <Clock className="h-6 w-6" />
                 </div>
               </div>
@@ -382,16 +490,16 @@ const Dashboard = () => {
             </div>
 
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-              <div className="bg-white/80 border border-emerald-100 rounded-2xl px-4 py-2.5 shadow-sm">
+              <div className="bg-white border border-emerald-100 rounded-2xl px-4 py-2.5 shadow-sm">
                 <span className="text-[11px] font-semibold text-slate-400 block">
                   Today's Punch In
                 </span>
-                <span className="text-sm font-mono font-extrabold text-emerald-600 animate-pulse block mt-0.5">
+                <span className="text-sm font-mono font-extrabold text-emerald-600 block mt-0.5">
                   {punchInTime || todayAttendance?.time || "--:--:--"}
                 </span>
               </div>
 
-              <div className="bg-white/80 border border-slate-100 rounded-2xl px-4 py-2.5 shadow-sm">
+              <div className="bg-white border border-slate-200/70 rounded-2xl px-4 py-2.5 shadow-sm">
                 <span className="text-[11px] font-semibold text-slate-400 block">
                   Active Time
                 </span>
@@ -400,7 +508,7 @@ const Dashboard = () => {
                 </span>
               </div>
 
-              <div className="col-span-2 sm:col-span-1 bg-white/80 border border-slate-100 rounded-2xl px-4 py-2.5 shadow-sm flex flex-col justify-center">
+              <div className="col-span-2 sm:col-span-1 bg-white border border-slate-200/70 rounded-2xl px-4 py-2.5 shadow-sm flex flex-col justify-center">
                 <span className="text-[11px] font-semibold text-slate-400 block">
                   Current Status
                 </span>
@@ -418,95 +526,406 @@ const Dashboard = () => {
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
               <div>
                 <h2 className="text-xl font-bold text-slate-900">
-                  Daily Task Checklist
+                  Daily Task Management
                 </h2>
-                <p className="text-xs text-slate-500 mt-1">
-                  Assign, track, and complete daily tasks
+                <p className="text-xs text-slate-500 mt-0.5">
+                  Upload daily tasks and track status with date filters
                 </p>
               </div>
-              <div className="text-xs font-semibold px-3 py-1.5 bg-emerald-50 text-emerald-600 rounded-lg border border-emerald-100 w-fit">
-                {tasks.filter((t) => t.done).length} / {tasks.length} Completed
+
+              <div className="flex items-center gap-3">
+                <div className="flex items-center gap-2 bg-white border border-slate-200 px-3 py-1.5 rounded-xl shadow-sm">
+                  <Calendar className="h-4 w-4 text-slate-400" />
+                  <input
+                    type="date"
+                    value={selectedFilterDate}
+                    onChange={(e) => setSelectedFilterDate(e.target.value)}
+                    className="text-xs font-semibold text-slate-700 outline-none bg-transparent cursor-pointer"
+                  />
+                </div>
+
+                <div className="text-xs font-semibold px-3 py-2 bg-emerald-50 text-emerald-700 rounded-xl border border-emerald-100 shrink-0">
+                  {completedCount} / {filteredTasks.length} Completed
+                </div>
               </div>
             </div>
 
             <form
-              onSubmit={handleAddTask}
-              className="flex flex-col sm:flex-row gap-3 bg-white p-4 rounded-2xl border border-slate-200 shadow-sm"
+              onSubmit={handleCreateTask}
+              className="bg-white p-5 sm:p-6 rounded-3xl border border-slate-200 shadow-sm space-y-4"
             >
-              <input
-                type="text"
-                placeholder="Enter new task description..."
-                value={newTaskText}
-                onChange={(e) => setNewTaskText(e.target.value)}
-                className="flex-1 px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs sm:text-sm text-slate-800 placeholder-slate-400 outline-none focus:bg-white focus:border-sky-500"
-              />
-              <select
-                value={newTaskPriority}
-                onChange={(e) => setNewTaskPriority(e.target.value)}
-                className="px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs sm:text-sm font-semibold text-slate-700 outline-none focus:border-sky-500"
-              >
-                <option value="High">High Priority</option>
-                <option value="Medium">Medium Priority</option>
-                <option value="Low">Low Priority</option>
-              </select>
-              <button
-                type="submit"
-                className="px-5 py-2.5 bg-sky-500 hover:bg-sky-600 text-white font-semibold text-xs rounded-xl shadow-md shadow-sky-500/20 flex items-center justify-center gap-2 cursor-pointer transition-all"
-              >
-                <Plus className="h-4 w-4" />
-                <span>Add Task</span>
-              </button>
-            </form>
+              <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+                <h3 className="text-sm font-bold text-slate-900 flex items-center gap-2">
+                  <FileText className="h-4 w-4 text-sky-500" />
+                  <span>Submit New Daily Task</span>
+                </h3>
+                <span className="text-[11px] text-slate-400">
+                  multipart/form-data
+                </span>
+              </div>
 
-            <div className="space-y-2.5">
-              {tasks.map((task) => (
-                <div
-                  key={task.id}
-                  className={`flex items-center justify-between p-4 rounded-2xl border transition-all ${
-                    task.done
-                      ? "bg-slate-50/80 border-slate-200 opacity-60"
-                      : "bg-white border-slate-200 shadow-sm"
-                  }`}
-                >
-                  <div className="flex items-center gap-3.5">
-                    <button
-                      onClick={() => toggleTask(task.id)}
-                      className={`h-5 w-5 rounded-md border flex items-center justify-center transition-colors ${
-                        task.done
-                          ? "bg-sky-500 border-sky-500 text-white"
-                          : "border-slate-300 hover:border-sky-500"
-                      }`}
-                    >
-                      {task.done && <CheckCircle className="h-4 w-4" />}
-                    </button>
-                    <span
-                      className={`text-sm font-medium ${task.done ? "line-through text-slate-400" : "text-slate-800"}`}
-                    >
-                      {task.text}
-                    </span>
-                  </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                <div>
+                  <label className="text-xs font-semibold text-slate-700 block mb-1.5">
+                    Project Name <span className="text-rose-500">*</span>
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    placeholder="e.g. ERP Management System"
+                    value={taskForm.projectName}
+                    onChange={(e) =>
+                      setTaskForm({ ...taskForm, projectName: e.target.value })
+                    }
+                    className="w-full px-3.5 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-800 placeholder-slate-400 outline-none focus:bg-white focus:border-sky-500 transition-colors"
+                  />
+                </div>
 
-                  <div className="flex items-center gap-3">
-                    <span
-                      className={`text-[10px] font-bold uppercase px-2.5 py-1 rounded-md ${
-                        task.priority === "High"
-                          ? "bg-rose-50 text-rose-600 border border-rose-100"
-                          : task.priority === "Medium"
-                            ? "bg-amber-50 text-amber-600 border border-amber-100"
-                            : "bg-slate-100 text-slate-600"
-                      }`}
-                    >
-                      {task.priority}
+                <div>
+                  <label className="text-xs font-semibold text-slate-700 block mb-1.5">
+                    Task Title <span className="text-rose-500">*</span>
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    placeholder="e.g. Task Module Integration"
+                    value={taskForm.title}
+                    onChange={(e) =>
+                      setTaskForm({ ...taskForm, title: e.target.value })
+                    }
+                    className="w-full px-3.5 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-800 placeholder-slate-400 outline-none focus:bg-white focus:border-sky-500 transition-colors"
+                  />
+                </div>
+
+                <div>
+                  <label className="text-xs font-semibold text-slate-700 block mb-1.5">
+                    Category
+                  </label>
+                  <select
+                    value={taskForm.category}
+                    onChange={(e) =>
+                      setTaskForm({ ...taskForm, category: e.target.value })
+                    }
+                    className="w-full px-3.5 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium text-slate-700 outline-none focus:bg-white focus:border-sky-500 transition-colors"
+                  >
+                    <option value="Feature Request">Feature Request</option>
+                    <option value="Bug Fix">Bug Fix</option>
+                    <option value="UI/UX Design">UI/UX Design</option>
+                    <option value="Documentation">Documentation</option>
+                    <option value="Testing & QA">Testing & QA</option>
+                    <option value="Other">Other</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label className="text-xs font-semibold text-slate-700 block mb-1.5">
+                    Priority
+                  </label>
+                  <select
+                    value={taskForm.priority}
+                    onChange={(e) =>
+                      setTaskForm({ ...taskForm, priority: e.target.value })
+                    }
+                    className="w-full px-3.5 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium text-slate-700 outline-none focus:bg-white focus:border-sky-500 transition-colors"
+                  >
+                    <option value="High">High</option>
+                    <option value="Medium">Medium</option>
+                    <option value="Low">Low</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label className="text-xs font-semibold text-slate-700 block mb-1.5">
+                    Due Date
+                  </label>
+                  <input
+                    type="date"
+                    value={taskForm.dueDate}
+                    onChange={(e) =>
+                      setTaskForm({ ...taskForm, dueDate: e.target.value })
+                    }
+                    className="w-full px-3.5 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium text-slate-700 outline-none focus:bg-white focus:border-sky-500 transition-colors"
+                  />
+                </div>
+
+                <div>
+                  <label className="text-xs font-semibold text-slate-700 block mb-1.5">
+                    Attachment / Image (Proof)
+                  </label>
+                  <input
+                    type="file"
+                    ref={fileInputRef}
+                    accept="image/*"
+                    onChange={handleFileChange}
+                    className="hidden"
+                    id="task-image-input"
+                  />
+                  <label
+                    htmlFor="task-image-input"
+                    className="w-full px-3.5 py-2 bg-slate-50 border border-dashed border-slate-300 rounded-xl text-xs text-slate-600 flex items-center justify-between cursor-pointer hover:bg-slate-100 transition-colors"
+                  >
+                    <span className="truncate">
+                      {taskForm.image
+                        ? taskForm.image.name
+                        : "Select task image..."}
                     </span>
+                    <Paperclip className="h-3.5 w-3.5 text-slate-400 shrink-0 ml-2" />
+                  </label>
+                </div>
+              </div>
+
+              <div>
+                <label className="text-xs font-semibold text-slate-700 block mb-1.5">
+                  Description <span className="text-rose-500">*</span>
+                </label>
+                <textarea
+                  rows={2}
+                  required
+                  placeholder="e.g. Integrated image upload feature with cloudinary memory storage"
+                  value={taskForm.description}
+                  onChange={(e) =>
+                    setTaskForm({ ...taskForm, description: e.target.value })
+                  }
+                  className="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-800 placeholder-slate-400 outline-none focus:bg-white focus:border-sky-500 resize-none transition-colors"
+                />
+              </div>
+
+              {previewImage && (
+                <div className="flex items-center gap-3 p-2 bg-slate-50 border border-slate-200 rounded-xl w-fit">
+                  <img
+                    src={previewImage}
+                    alt="Upload Preview"
+                    className="h-12 w-12 object-cover rounded-lg border border-slate-200"
+                  />
+                  <div className="pr-2">
+                    <p className="text-[11px] font-bold text-slate-700 truncate max-w-[200px]">
+                      {taskForm.image?.name}
+                    </p>
                     <button
-                      onClick={() => deleteTask(task.id)}
-                      className="text-slate-400 hover:text-rose-500 transition-colors p-1"
+                      type="button"
+                      onClick={handleRemoveImage}
+                      className="text-[10px] text-rose-500 hover:underline font-semibold cursor-pointer"
                     >
-                      <Trash2 className="h-4 w-4" />
+                      Remove File
                     </button>
                   </div>
                 </div>
-              ))}
+              )}
+
+              <div className="flex justify-end pt-2 border-t border-slate-100">
+                <button
+                  type="submit"
+                  disabled={taskSubmitLoading}
+                  className="px-5 py-2.5 bg-sky-500 hover:bg-sky-600 disabled:opacity-50 disabled:cursor-not-allowed text-white font-semibold text-xs rounded-xl shadow-sm shadow-sky-500/20 flex items-center gap-2 cursor-pointer transition-all"
+                >
+                  {taskSubmitLoading ? (
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                  ) : (
+                    <Plus className="h-4 w-4" />
+                  )}
+                  <span>
+                    {taskSubmitLoading ? "Uploading Task..." : "Add Daily Task"}
+                  </span>
+                </button>
+              </div>
+            </form>
+
+            <div className="space-y-3">
+              <div className="flex items-center justify-between px-1">
+                <h3 className="text-xs font-bold text-slate-600 uppercase tracking-wider">
+                  Tasks for: {selectedFilterDate}
+                </h3>
+                <span className="text-xs text-slate-400">
+                  Total: {filteredTasks.length}
+                </span>
+              </div>
+
+              {tasksLoading ? (
+                <div className="bg-white border border-slate-200 rounded-2xl p-12 text-center">
+                  <Loader2 className="h-6 w-6 text-sky-500 animate-spin mx-auto mb-2" />
+                  <p className="text-xs text-slate-500 font-medium">
+                    Loading daily tasks...
+                  </p>
+                </div>
+              ) : currentTasks.length === 0 ? (
+                <div className="bg-white border border-slate-200 rounded-2xl p-12 text-center">
+                  <CheckSquare className="h-8 w-8 text-slate-300 mx-auto mb-2" />
+                  <p className="text-xs font-bold text-slate-700">
+                    No tasks found for this date
+                  </p>
+                  <p className="text-[11px] text-slate-400 mt-0.5">
+                    Submit the form above or select a different date
+                  </p>
+                </div>
+              ) : (
+                <div className="space-y-3">
+                  {currentTasks.map((task) => {
+                    const taskId = task._id || task.id;
+                    const isDone = task.status === "Completed";
+                    const imageUrl = task.imageUrl || task.image || null;
+
+                    return (
+                      <div
+                        key={taskId}
+                        className={`p-4 sm:p-5 rounded-2xl border transition-all ${
+                          isDone
+                            ? "bg-slate-50 border-slate-200/80 opacity-75"
+                            : "bg-white border-slate-200 shadow-sm hover:border-slate-300"
+                        }`}
+                      >
+                        <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
+                          <div className="flex items-start gap-3.5">
+                            <div className="mt-0.5 shrink-0">
+                              {isDone ? (
+                                <CheckCircle className="h-5 w-5 text-emerald-500" />
+                              ) : (
+                                <div className="h-5 w-5 rounded-full border-2 border-slate-300 flex items-center justify-center">
+                                  <div className="h-2 w-2 rounded-full bg-amber-400 animate-pulse" />
+                                </div>
+                              )}
+                            </div>
+
+                            <div className="space-y-1.5">
+                              <div className="flex flex-wrap items-center gap-2">
+                                <span className="text-xs font-bold text-slate-900 bg-slate-100 px-2.5 py-0.5 rounded-lg border border-slate-200/60">
+                                  {task.projectName}
+                                </span>
+                                <h4
+                                  className={`text-sm font-bold ${
+                                    isDone
+                                      ? "line-through text-slate-400"
+                                      : "text-slate-800"
+                                  }`}
+                                >
+                                  {task.title}
+                                </h4>
+                              </div>
+
+                              <p
+                                className={`text-xs ${
+                                  isDone ? "text-slate-400" : "text-slate-600"
+                                } leading-relaxed`}
+                              >
+                                {task.description}
+                              </p>
+
+                              {imageUrl && typeof imageUrl === "string" && (
+                                <div className="mt-2 pt-1">
+                                  <a
+                                    href={imageUrl}
+                                    target="_blank"
+                                    rel="noreferrer"
+                                    className="inline-flex items-center gap-1.5 text-xs text-sky-600 hover:underline font-semibold bg-sky-50 px-2.5 py-1 rounded-lg border border-sky-100"
+                                  >
+                                    <ImageIcon className="h-3.5 w-3.5" />
+                                    <span>View Proof Attachment</span>
+                                  </a>
+                                </div>
+                              )}
+                            </div>
+                          </div>
+
+                          <div className="flex sm:flex-col items-center sm:items-end justify-between gap-2.5 shrink-0 pt-2 sm:pt-0 border-t sm:border-t-0 border-slate-100">
+                            <div className="flex items-center gap-2">
+                              {task.category && (
+                                <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-slate-100 text-slate-600 border border-slate-200/60">
+                                  {task.category}
+                                </span>
+                              )}
+                              <span
+                                className={`text-[10px] font-bold uppercase px-2.5 py-0.5 rounded-md ${
+                                  task.priority === "High"
+                                    ? "bg-rose-50 text-rose-600 border border-rose-100"
+                                    : task.priority === "Medium"
+                                      ? "bg-amber-50 text-amber-600 border border-amber-100"
+                                      : "bg-emerald-50 text-emerald-600 border border-emerald-100"
+                                }`}
+                              >
+                                {task.priority || "Medium"}
+                              </span>
+                              <span
+                                className={`text-[10px] font-bold uppercase px-2.5 py-0.5 rounded-md ${
+                                  task.status === "Pending"
+                                    ? "bg-amber-50 text-amber-600 border border-amber-200"
+                                    : "bg-emerald-50 text-emerald-600 border border-emerald-200"
+                                }`}
+                              >
+                                {task.status || "Pending"}
+                              </span>
+                            </div>
+
+                            <div className="flex items-center gap-3">
+                              {task.dueDate && (
+                                <span className="text-[11px] text-slate-400 font-mono">
+                                  Due: {task.dueDate.split("T")[0]}
+                                </span>
+                              )}
+                            </div>
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+
+              {filteredTasks.length > itemsPerPage && (
+                <div className="flex items-center justify-between bg-white border border-slate-200 rounded-2xl px-4 py-3 shadow-sm mt-4">
+                  <div className="text-xs text-slate-500">
+                    Showing{" "}
+                    <strong className="text-slate-800">
+                      {indexOfFirstItem + 1}
+                    </strong>{" "}
+                    to{" "}
+                    <strong className="text-slate-800">
+                      {Math.min(indexOfLastItem, filteredTasks.length)}
+                    </strong>{" "}
+                    of{" "}
+                    <strong className="text-slate-800">
+                      {filteredTasks.length}
+                    </strong>{" "}
+                    tasks
+                  </div>
+
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      onClick={() =>
+                        setCurrentPage((prev) => Math.max(prev - 1, 1))
+                      }
+                      disabled={currentPage === 1}
+                      className="p-1.5 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer transition-colors"
+                    >
+                      <ChevronLeft className="h-4 w-4" />
+                    </button>
+
+                    {Array.from({ length: totalPages }, (_, i) => i + 1).map(
+                      (num) => (
+                        <button
+                          key={num}
+                          onClick={() => setCurrentPage(num)}
+                          className={`h-7 w-7 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                            currentPage === num
+                              ? "bg-sky-500 text-white shadow-sm"
+                              : "border border-slate-200 text-slate-600 hover:bg-slate-50"
+                          }`}
+                        >
+                          {num}
+                        </button>
+                      ),
+                    )}
+
+                    <button
+                      onClick={() =>
+                        setCurrentPage((prev) => Math.min(prev + 1, totalPages))
+                      }
+                      disabled={currentPage === totalPages}
+                      className="p-1.5 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer transition-colors"
+                    >
+                      <ChevronRight className="h-4 w-4" />
+                    </button>
+                  </div>
+                </div>
+              )}
             </div>
           </div>
         )}
@@ -721,87 +1140,106 @@ const Dashboard = () => {
                 Salary & Compensation
               </h2>
               <p className="text-xs text-slate-500 mt-1">
-                Monthly payslips and remuneration breakdown
+                Monthly compensation configured by Administration
               </p>
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
-              <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-sm">
-                <span className="text-xs text-slate-400 font-medium">
-                  Monthly Gross
-                </span>
-                <p className="text-2xl font-bold text-slate-900 mt-1">
-                  ₹ 85,000
+            {salaryLoading ? (
+              <div className="bg-white border border-slate-200 rounded-2xl p-12 text-center">
+                <Loader2 className="h-6 w-6 text-sky-500 animate-spin mx-auto mb-2" />
+                <p className="text-xs text-slate-500 font-medium">
+                  Loading salary details...
                 </p>
-                <span className="text-[11px] text-emerald-600 font-semibold">
-                  +6% increment this cycle
-                </span>
               </div>
-              <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-sm">
-                <span className="text-xs text-slate-400 font-medium">
-                  Net Take Home
-                </span>
-                <p className="text-2xl font-bold text-sky-600 mt-1">₹ 78,200</p>
-                <span className="text-[11px] text-slate-400">
-                  After PF & TDS deduction
-                </span>
+            ) : !salaryData ? (
+              <div className="bg-white border border-slate-200 rounded-2xl p-12 text-center">
+                <AlertTriangle className="h-8 w-8 text-amber-500 mx-auto mb-2" />
+                <h3 className="text-sm font-bold text-slate-800">
+                  No Salary Found
+                </h3>
+                <p className="text-xs text-slate-400 mt-1">
+                  Your salary has not been configured by the admin yet. Please
+                  contact HR or administration.
+                </p>
               </div>
-              <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-sm">
-                <span className="text-xs text-slate-400 font-medium">
-                  Total Deductions
-                </span>
-                <p className="text-2xl font-bold text-rose-500 mt-1">₹ 6,800</p>
-                <span className="text-[11px] text-slate-400">
-                  EPF: ₹3,800 | Tax: ₹3,000
-                </span>
-              </div>
-            </div>
+            ) : (
+              <>
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
+                  <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-sm">
+                    <span className="text-xs text-slate-400 font-medium">
+                      Monthly Gross (CTC)
+                    </span>
+                    <p className="text-2xl font-bold text-slate-900 mt-1">
+                      {salaryData.formattedAmount}
+                    </p>
+                    <span className="text-[11px] text-emerald-600 font-semibold">
+                      Configured by Administration
+                    </span>
+                  </div>
 
-            <div className="bg-white border border-slate-200 rounded-2xl p-6 shadow-sm">
-              <h3 className="text-sm font-bold text-slate-900 mb-4">
-                Recent Payslips
-              </h3>
-              <div className="divide-y divide-slate-100 text-xs">
-                {[
-                  {
-                    month: "August 2026",
-                    paidOn: "31 Aug 2026",
-                    amount: "₹ 78,200",
-                  },
-                  {
-                    month: "July 2026",
-                    paidOn: "31 Jul 2026",
-                    amount: "₹ 78,200",
-                  },
-                  {
-                    month: "June 2026",
-                    paidOn: "30 Jun 2026",
-                    amount: "₹ 78,200",
-                  },
-                ].map((slip, i) => (
-                  <div
-                    key={i}
-                    className="py-3 flex items-center justify-between"
-                  >
-                    <div>
-                      <p className="font-bold text-slate-800">{slip.month}</p>
-                      <span className="text-slate-400">
-                        Disbursed on {slip.paidOn}
+                  <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-sm">
+                    <span className="text-xs text-slate-400 font-medium">
+                      Estimated Take Home
+                    </span>
+                    <p className="text-2xl font-bold text-sky-600 mt-1">
+                      {salaryData.formattedInHand}
+                    </p>
+                    <span className="text-[11px] text-slate-400">
+                      After PF & Tax deductions
+                    </span>
+                  </div>
+
+                  <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-sm">
+                    <span className="text-xs text-slate-400 font-medium">
+                      Estimated Deductions
+                    </span>
+                    <p className="text-2xl font-bold text-rose-500 mt-1">
+                      {salaryData.formattedDeductions}
+                    </p>
+                    <span className="text-[11px] text-slate-400">
+                      EPF: ₹{salaryData.epf.toLocaleString("en-IN")} | Tax: ₹
+                      {salaryData.tax.toLocaleString("en-IN")}
+                    </span>
+                  </div>
+                </div>
+
+                <div className="bg-white border border-slate-200 rounded-2xl p-6 shadow-sm space-y-4">
+                  <h3 className="text-sm font-bold text-slate-900">
+                    Salary Overview Breakdown
+                  </h3>
+                  <div className="divide-y divide-slate-100 text-xs">
+                    <div className="py-2.5 flex justify-between">
+                      <span className="text-slate-500">Base Salary</span>
+                      <span className="font-bold text-slate-800">
+                        {salaryData.formattedAmount}
                       </span>
                     </div>
-                    <div className="flex items-center gap-4">
-                      <span className="font-bold text-slate-800">
-                        {slip.amount}
+                    <div className="py-2.5 flex justify-between">
+                      <span className="text-slate-500">
+                        Provident Fund (EPF ~5%)
                       </span>
-                      <button className="flex items-center gap-1 text-sky-600 hover:text-sky-700 font-semibold cursor-pointer">
-                        <Download className="h-4 w-4" />
-                        <span>PDF</span>
-                      </button>
+                      <span className="font-bold text-rose-500">
+                        - ₹{salaryData.epf.toLocaleString("en-IN")}
+                      </span>
+                    </div>
+                    <div className="py-2.5 flex justify-between">
+                      <span className="text-slate-500">
+                        Tax Deduction (~3%)
+                      </span>
+                      <span className="font-bold text-rose-500">
+                        - ₹{salaryData.tax.toLocaleString("en-IN")}
+                      </span>
+                    </div>
+                    <div className="py-3 flex justify-between text-sm font-bold bg-slate-50/50 px-2 rounded-xl">
+                      <span className="text-slate-900">Net Disbursable</span>
+                      <span className="text-emerald-600 font-mono">
+                        {salaryData.formattedInHand}
+                      </span>
                     </div>
                   </div>
-                ))}
-              </div>
-            </div>
+                </div>
+              </>
+            )}
           </div>
         )}
 
@@ -955,7 +1393,7 @@ const Dashboard = () => {
 
                 <button
                   type="submit"
-                  className="w-full py-3 bg-sky-500 hover:bg-sky-600 text-white font-semibold rounded-xl flex items-center justify-center gap-2 cursor-pointer transition-all shadow-md shadow-sky-500/20"
+                  className="w-full py-3 bg-sky-500 hover:bg-sky-600 text-white font-semibold rounded-xl flex items-center justify-center gap-2 cursor-pointer transition-all shadow-sm shadow-sky-500/20"
                 >
                   <Send className="h-4 w-4" />
                   <span>Submit Leave Request</span>
