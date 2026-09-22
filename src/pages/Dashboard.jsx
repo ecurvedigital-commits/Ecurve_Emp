@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef } from "react";
 import { useNavigate } from "react-router-dom";
+import Webcam from "react-webcam";
 import {
   User,
   CreditCard,
@@ -24,6 +25,8 @@ import {
   ChevronLeft,
   ChevronRight,
   AlertTriangle,
+  Camera,
+  X,
 } from "lucide-react";
 import {
   getTodayAttendance,
@@ -37,13 +40,18 @@ import logo from "../assets/logo.png";
 const Dashboard = () => {
   const navigate = useNavigate();
   const fileInputRef = useRef(null);
+  const punchOutWebcamRef = useRef(null); // Ref for Punch Out camera
 
   const [activeTab, setActiveTab] = useState("tasks");
   const [punchInTime, setPunchInTime] = useState("");
   const [workSeconds, setWorkSeconds] = useState(0);
   const [employee, setEmployee] = useState(null);
   const [todayAttendance, setTodayAttendance] = useState(null);
+
+  // Punch Out specific states
+  const [showPunchOutCamera, setShowPunchOutCamera] = useState(false);
   const [punchOutLoading, setPunchOutLoading] = useState(false);
+
   const [toast, setToast] = useState({
     show: false,
     message: "",
@@ -224,13 +232,43 @@ const Dashboard = () => {
     return `${h}:${m}:${s}`;
   };
 
-  const handlePunchOut = async () => {
+  // Button click opens camera modal
+  const handlePunchOutClick = () => {
+    setShowPunchOutCamera(true);
+  };
+
+  // Confirm punch out with image
+  const confirmPunchOut = async () => {
+    const imageSrc = punchOutWebcamRef.current?.getScreenshot();
+
+    if (!imageSrc) {
+      showNotification("Failed to capture image. Please try again.", "error");
+      setShowPunchOutCamera(false);
+      return;
+    }
+
     setPunchOutLoading(true);
     try {
-      const res = await punchOutEmployee();
-      showNotification(res?.message || "Punched out successfully!", "success");
+      // Base64 to File Object conversion
+      const res = await fetch(imageSrc);
+      const blob = await res.blob();
+      const file = new File([blob], "punch-out.jpg", { type: "image/jpeg" });
+
+      const formData = new FormData();
+      formData.append("image", file);
+
+      // Call API with form data
+      const result = await punchOutEmployee(formData);
+
+      showNotification(
+        result?.message || "Punched out successfully!",
+        "success",
+      );
       localStorage.removeItem("punchInTime");
       localStorage.removeItem("punchInTimestamp");
+
+      setShowPunchOutCamera(false);
+
       setTimeout(() => {
         navigate("/punch-in");
       }, 1800);
@@ -239,6 +277,7 @@ const Dashboard = () => {
         err.response?.data?.message || "Failed to punch out. Please try again.",
         "error",
       );
+      setShowPunchOutCamera(false);
     } finally {
       setPunchOutLoading(false);
     }
@@ -359,6 +398,7 @@ const Dashboard = () => {
 
   return (
     <div className="min-h-screen w-full bg-slate-50/50 flex flex-col overflow-x-hidden relative text-slate-800 antialiased">
+      {/* SUCCESS/ERROR NOTIFICATION */}
       {toast.show && (
         <div className="fixed top-6 left-1/2 -translate-x-1/2 sm:left-auto sm:right-6 sm:translate-x-0 z-[9999] flex items-center gap-3 bg-white px-5 py-3.5 rounded-2xl shadow-xl transition-all duration-300 border border-slate-100">
           <div
@@ -385,6 +425,59 @@ const Dashboard = () => {
         </div>
       )}
 
+      {/* PUNCH OUT CAMERA MODAL */}
+      {showPunchOutCamera && (
+        <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/80 backdrop-blur-sm p-4 transition-all duration-300">
+          <div className="bg-white p-5 sm:p-6 rounded-3xl w-full max-w-sm shadow-2xl">
+            <div className="flex justify-between items-center mb-4">
+              <div>
+                <h3 className="text-lg font-bold text-slate-900">
+                  Punch Out Photo
+                </h3>
+                <p className="text-xs text-slate-500">
+                  Capture photo to complete shift
+                </p>
+              </div>
+              <button
+                onClick={() => setShowPunchOutCamera(false)}
+                className="h-8 w-8 bg-slate-100 hover:bg-slate-200 rounded-full flex items-center justify-center text-slate-600 transition-colors"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="rounded-2xl overflow-hidden bg-black mb-5 border-2 border-slate-100 shadow-inner">
+              <Webcam
+                audio={false}
+                ref={punchOutWebcamRef}
+                screenshotFormat="image/jpeg"
+                videoConstraints={{ facingMode: "user" }}
+                className="w-full h-auto object-cover aspect-square"
+              />
+            </div>
+
+            <button
+              onClick={confirmPunchOut}
+              disabled={punchOutLoading}
+              className="w-full py-3.5 bg-rose-500 hover:bg-rose-600 text-white font-bold rounded-xl flex items-center justify-center gap-2 transition-colors disabled:opacity-60 disabled:cursor-not-allowed shadow-lg shadow-rose-500/25"
+            >
+              {punchOutLoading ? (
+                <>
+                  <Loader2 className="h-5 w-5 animate-spin" />
+                  <span>Processing...</span>
+                </>
+              ) : (
+                <>
+                  <Camera className="h-5 w-5" />
+                  <span>Capture & Punch Out</span>
+                </>
+              )}
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* NAVBAR */}
       <nav className="sticky top-0 z-30 w-full bg-white/90 backdrop-blur-md border-b border-slate-200/80 px-4 sm:px-8 py-3.5 flex items-center justify-between">
         <div className="flex items-center gap-3">
           <img src={logo} alt="Ecurve Logo" className="h-9 object-contain" />
@@ -410,7 +503,7 @@ const Dashboard = () => {
           </div>
 
           <button
-            onClick={handlePunchOut}
+            onClick={handlePunchOutClick}
             disabled={punchOutLoading}
             className="flex items-center gap-2 px-4 py-2 bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-200/80 text-xs font-bold rounded-xl transition-all cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
           >
@@ -424,6 +517,7 @@ const Dashboard = () => {
         </div>
       </nav>
 
+      {/* TAB NAVIGATION */}
       <div className="w-full bg-white border-b border-slate-200/80 px-4 sm:px-8 overflow-x-auto">
         <div className="flex items-center gap-2 py-2.5 max-w-6xl mx-auto">
           {[
@@ -455,6 +549,7 @@ const Dashboard = () => {
       </div>
 
       <main className="flex-1 max-w-6xl mx-auto w-full p-4 sm:p-8 space-y-6">
+        {/* ATTENDANCE SUMMARY CARD */}
         <div className="w-full bg-gradient-to-r from-emerald-50/70 via-white to-sky-50/60 border border-emerald-200/70 rounded-3xl p-5 sm:p-6 shadow-sm">
           <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
             <div className="flex items-center gap-4">
@@ -521,6 +616,7 @@ const Dashboard = () => {
           </div>
         </div>
 
+        {/* TABS CONTENT */}
         {activeTab === "tasks" && (
           <div className="space-y-6">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">

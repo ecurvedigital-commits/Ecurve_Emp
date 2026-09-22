@@ -1,5 +1,6 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { useNavigate } from "react-router-dom";
+import Webcam from "react-webcam";
 import {
   Clock,
   Calendar,
@@ -9,14 +10,19 @@ import {
   AlertCircle,
   CheckCircle2,
   ArrowRight,
+  Camera,
+  X,
 } from "lucide-react";
 import { punchInEmployee } from "../service/api/attendance";
 import logo from "../assets/logo.png";
 
 const PunchIn = () => {
   const navigate = useNavigate();
+  const webcamRef = useRef(null);
+
   const [currentTime, setCurrentTime] = useState(new Date());
   const [loading, setLoading] = useState(false);
+  const [showCamera, setShowCamera] = useState(false);
   const [errorMsg, setErrorMsg] = useState("");
   const [successToast, setSuccessToast] = useState("");
 
@@ -28,11 +34,29 @@ const PunchIn = () => {
   }, []);
 
   const handlePunchIn = async () => {
+    // 1. Get image from webcam
+    const imageSrc = webcamRef.current?.getScreenshot();
+    if (!imageSrc) {
+      setErrorMsg("Failed to capture image. Please try again.");
+      setShowCamera(false);
+      return;
+    }
+
     setErrorMsg("");
     setLoading(true);
 
     try {
-      const data = await punchInEmployee();
+      // 2. Convert Base64 image string to a File object
+      const res = await fetch(imageSrc);
+      const blob = await res.blob();
+      const file = new File([blob], "punch-in.jpg", { type: "image/jpeg" });
+
+      // 3. Append to FormData
+      const formData = new FormData();
+      formData.append("image", file);
+
+      // 4. Send API request
+      const data = await punchInEmployee(formData);
 
       const punchTime = new Date().toLocaleTimeString([], {
         hour: "2-digit",
@@ -44,6 +68,7 @@ const PunchIn = () => {
       localStorage.setItem("punchInTimestamp", Date.now().toString());
 
       setSuccessToast(data?.message || "Punch in successful!");
+      setShowCamera(false);
 
       setTimeout(() => {
         navigate("/dashboard");
@@ -52,6 +77,7 @@ const PunchIn = () => {
       setErrorMsg(
         err.response?.data?.message || "Punch in failed. Please try again.",
       );
+      setShowCamera(false);
     } finally {
       setLoading(false);
     }
@@ -69,6 +95,7 @@ const PunchIn = () => {
 
   return (
     <div className="relative min-h-screen w-full bg-white flex flex-col justify-between overflow-hidden">
+      {/* SUCCESS TOAST */}
       {successToast && (
         <div className="fixed top-6 right-6 z-50 flex items-center gap-3 bg-white border border-emerald-200 text-emerald-700 px-5 py-3.5 rounded-2xl shadow-xl shadow-emerald-500/10 transition-all duration-300">
           <div className="h-8 w-8 rounded-full bg-emerald-100 flex items-center justify-center shrink-0">
@@ -81,9 +108,63 @@ const PunchIn = () => {
         </div>
       )}
 
+      {/* CAMERA MODAL */}
+      {showCamera && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4 transition-all duration-300">
+          <div className="bg-white p-5 sm:p-6 rounded-3xl w-full max-w-sm shadow-2xl">
+            <div className="flex justify-between items-center mb-4">
+              <div>
+                <h3 className="text-lg font-bold text-slate-900">
+                  Capture Photo
+                </h3>
+                <p className="text-xs text-slate-500">
+                  Look at the camera to punch in
+                </p>
+              </div>
+              <button
+                onClick={() => setShowCamera(false)}
+                className="h-8 w-8 bg-slate-100 hover:bg-slate-200 rounded-full flex items-center justify-center text-slate-600 transition-colors"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="rounded-2xl overflow-hidden bg-black mb-5 border-2 border-slate-100 shadow-inner">
+              <Webcam
+                audio={false}
+                ref={webcamRef}
+                screenshotFormat="image/jpeg"
+                videoConstraints={{ facingMode: "user" }}
+                className="w-full h-auto object-cover aspect-square"
+              />
+            </div>
+
+            <button
+              onClick={handlePunchIn}
+              disabled={loading}
+              className="w-full py-3.5 bg-sky-500 hover:bg-sky-600 text-white font-bold rounded-xl flex items-center justify-center gap-2 transition-colors disabled:opacity-60 disabled:cursor-not-allowed shadow-lg shadow-sky-500/25"
+            >
+              {loading ? (
+                <>
+                  <Loader2 className="h-5 w-5 animate-spin" />
+                  <span>Processing...</span>
+                </>
+              ) : (
+                <>
+                  <Camera className="h-5 w-5" />
+                  <span>Capture & Punch In</span>
+                </>
+              )}
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* BACKGROUND EFFECTS */}
       <div className="absolute top-0 right-0 w-[500px] h-[500px] bg-sky-400/10 rounded-full blur-3xl pointer-events-none" />
       <div className="absolute bottom-0 left-0 w-[450px] h-[450px] bg-emerald-400/10 rounded-full blur-3xl pointer-events-none" />
 
+      {/* HEADER */}
       <header className="relative z-10 w-full border-b border-slate-100 bg-white/80 backdrop-blur-md px-6 py-4 flex items-center justify-between">
         <div className="flex items-center gap-3">
           <img src={logo} alt="Ecurve" className="h-10 object-contain" />
@@ -104,6 +185,7 @@ const PunchIn = () => {
         </button>
       </header>
 
+      {/* MAIN CONTENT */}
       <main className="relative z-10 max-w-xl mx-auto w-full px-4 py-8 flex flex-col items-center justify-center flex-1">
         <div className="w-full bg-white border border-slate-100 rounded-3xl p-8 sm:p-12 shadow-[0_20px_50px_rgba(0,0,0,0.05)] flex flex-col items-center text-center">
           {errorMsg && (
@@ -148,20 +230,13 @@ const PunchIn = () => {
           </p>
 
           <button
-            onClick={handlePunchIn}
-            disabled={loading}
-            className="w-48 h-48 rounded-full bg-gradient-to-tr from-sky-500 via-blue-600 to-emerald-500 text-white font-bold flex flex-col items-center justify-center gap-3 shadow-2xl shadow-sky-500/30 hover:shadow-sky-500/50 hover:scale-105 active:scale-95 transition-all duration-300 cursor-pointer group disabled:opacity-60 disabled:cursor-not-allowed disabled:hover:scale-100"
+            onClick={() => setShowCamera(true)}
+            className="w-48 h-48 rounded-full bg-gradient-to-tr from-sky-500 via-blue-600 to-emerald-500 text-white font-bold flex flex-col items-center justify-center gap-3 shadow-2xl shadow-sky-500/30 hover:shadow-sky-500/50 hover:scale-105 active:scale-95 transition-all duration-300 cursor-pointer group"
           >
-            {loading ? (
-              <Loader2 className="h-14 w-14 animate-spin" />
-            ) : (
-              <>
-                <Fingerprint className="h-16 w-16 group-hover:scale-110 transition-transform" />
-                <span className="text-lg tracking-wider uppercase font-semibold">
-                  PUNCH IN
-                </span>
-              </>
-            )}
+            <Fingerprint className="h-16 w-16 group-hover:scale-110 transition-transform" />
+            <span className="text-lg tracking-wider uppercase font-semibold">
+              PUNCH IN
+            </span>
           </button>
 
           <div className="mt-10 flex items-center gap-2 text-xs font-medium text-slate-500 bg-slate-50 border border-slate-100 px-4 py-2 rounded-full">
@@ -181,6 +256,7 @@ const PunchIn = () => {
         </div>
       </main>
 
+      {/* FOOTER */}
       <footer className="relative z-10 text-center py-4 text-xs text-slate-400 border-t border-slate-100">
         &copy; {new Date().getFullYear()} Ecurve Private Limited. All rights
         reserved.
