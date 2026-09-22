@@ -34,8 +34,8 @@ const PunchIn = () => {
   }, []);
 
   const handlePunchIn = async () => {
-    // 1. Get image from webcam
     const imageSrc = webcamRef.current?.getScreenshot();
+
     if (!imageSrc) {
       setErrorMsg("Failed to capture image. Please try again.");
       setShowCamera(false);
@@ -46,16 +46,23 @@ const PunchIn = () => {
     setLoading(true);
 
     try {
-      // 2. Convert Base64 image string to a File object
-      const res = await fetch(imageSrc);
-      const blob = await res.blob();
-      const file = new File([blob], "punch-in.jpg", { type: "image/jpeg" });
+      // 100% Safe Base64 to File Conversion
+      const arr = imageSrc.split(",");
+      const mime = arr[0].match(/:(.*?);/)[1];
+      const bstr = atob(arr[1]);
+      let n = bstr.length;
+      const u8arr = new Uint8Array(n);
+      while (n--) {
+        u8arr[n] = bstr.charCodeAt(n);
+      }
+      // "image/jpeg" ki file create ki
+      const file = new File([u8arr], "punch-in.jpg", { type: mime });
 
-      // 3. Append to FormData
+      // FormData banaya aur key "image" rakhi (Backend me upload.single('image') hai)
       const formData = new FormData();
       formData.append("image", file);
 
-      // 4. Send API request
+      // API Call
       const data = await punchInEmployee(formData);
 
       const punchTime = new Date().toLocaleTimeString([], {
@@ -74,6 +81,7 @@ const PunchIn = () => {
         navigate("/dashboard");
       }, 1500);
     } catch (err) {
+      console.error("Punch In Error:", err);
       setErrorMsg(
         err.response?.data?.message || "Punch in failed. Please try again.",
       );
