@@ -33,20 +33,32 @@ const PunchIn = () => {
     return () => clearInterval(timer);
   }, []);
 
+  // Safed (White) image banane ka function (Fallback for broken camera)
+  const createWhiteImage = () => {
+    const canvas = document.createElement("canvas");
+    canvas.width = 640;
+    canvas.height = 480;
+    const ctx = canvas.getContext("2d");
+    ctx.fillStyle = "white"; // White background
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    return canvas.toDataURL("image/jpeg"); // Returns base64 image string
+  };
+
   const handlePunchIn = async () => {
-    const imageSrc = webcamRef.current?.getScreenshot();
-
-    if (!imageSrc) {
-      setErrorMsg("Failed to capture image. Please try again.");
-      setShowCamera(false);
-      return;
-    }
-
     setErrorMsg("");
     setLoading(true);
 
     try {
-      // 100% Safe Base64 to File Conversion
+      // 1. Camera se image lene ki koshish karein
+      let imageSrc = webcamRef.current?.getScreenshot();
+
+      // 2. Agar camera se image nahi aayi (Camera kharab hai ya error hai), toh white image banayein
+      if (!imageSrc) {
+        console.warn("Camera failed to capture, using white fallback image.");
+        imageSrc = createWhiteImage();
+      }
+
+      // 3. Base64 string ko properly File Object (Binary) me convert karein
       const arr = imageSrc.split(",");
       const mime = arr[0].match(/:(.*?);/)[1];
       const bstr = atob(arr[1]);
@@ -55,14 +67,13 @@ const PunchIn = () => {
       while (n--) {
         u8arr[n] = bstr.charCodeAt(n);
       }
-      // "image/jpeg" ki file create ki
       const file = new File([u8arr], "punch-in.jpg", { type: mime });
 
-      // FormData banaya aur key "image" rakhi (Backend me upload.single('image') hai)
+      // 4. FormData banayein aur file append karein
       const formData = new FormData();
       formData.append("image", file);
 
-      // API Call
+      // 5. API call karein
       const data = await punchInEmployee(formData);
 
       const punchTime = new Date().toLocaleTimeString([], {
@@ -144,6 +155,10 @@ const PunchIn = () => {
                 screenshotFormat="image/jpeg"
                 videoConstraints={{ facingMode: "user" }}
                 className="w-full h-auto object-cover aspect-square"
+                // Agar camera fail ho jaye toh error catch karne ke liye (Optional par useful hai)
+                onUserMediaError={() =>
+                  console.warn("Camera access denied or failed.")
+                }
               />
             </div>
 

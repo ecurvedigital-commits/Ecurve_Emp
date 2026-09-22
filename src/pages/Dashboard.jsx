@@ -48,9 +48,10 @@ const Dashboard = () => {
   const [employee, setEmployee] = useState(null);
   const [todayAttendance, setTodayAttendance] = useState(null);
 
-  // Punch Out specific states
+  // Punch Out & Logout specific states
   const [showPunchOutCamera, setShowPunchOutCamera] = useState(false);
   const [punchOutLoading, setPunchOutLoading] = useState(false);
+  const [showLogoutOption, setShowLogoutOption] = useState(false); // New state for logout option
 
   const [toast, setToast] = useState({
     show: false,
@@ -187,6 +188,14 @@ const Dashboard = () => {
             const diffSeconds = Math.floor((Date.now() - punchDate) / 1000);
             setWorkSeconds(diffSeconds > 0 ? diffSeconds : 0);
           }
+
+          // Agar data hai, lekin status "punched-in" nahi hai, tab bhi logout option dikhao
+          if (data.status !== "punched-in") {
+            setShowLogoutOption(true);
+          }
+        } else {
+          // Agar database me aaj ka koi attendance record hi nahi mila, toh logout option dikhao
+          setShowLogoutOption(true);
         }
       } catch (err) {
         const savedPunch = localStorage.getItem("punchInTime") || "09:30:00 AM";
@@ -232,30 +241,58 @@ const Dashboard = () => {
     return `${h}:${m}:${s}`;
   };
 
+  // Safe manual logout function
+  const handleLogout = () => {
+    localStorage.removeItem("token");
+    localStorage.removeItem("employee");
+    localStorage.removeItem("punchInTime");
+    localStorage.removeItem("punchInTimestamp");
+    navigate("/login");
+  };
+
   // Button click opens camera modal
   const handlePunchOutClick = () => {
     setShowPunchOutCamera(true);
   };
 
+  // Safed (White) image banane ka function (Fallback for broken camera)
+  const createWhiteImage = () => {
+    const canvas = document.createElement("canvas");
+    canvas.width = 640;
+    canvas.height = 480;
+    const ctx = canvas.getContext("2d");
+    ctx.fillStyle = "white"; // White background
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    return canvas.toDataURL("image/jpeg");
+  };
+
   // Confirm punch out with image
   const confirmPunchOut = async () => {
-    const imageSrc = punchOutWebcamRef.current?.getScreenshot();
+    let imageSrc = punchOutWebcamRef.current?.getScreenshot();
 
+    // Agar camera fail ho jaye toh white image create karein
     if (!imageSrc) {
-      showNotification("Failed to capture image. Please try again.", "error");
-      setShowPunchOutCamera(false);
-      return;
+      console.warn(
+        "Camera failed to capture, using white fallback image for punch-out.",
+      );
+      imageSrc = createWhiteImage();
     }
 
     setPunchOutLoading(true);
     try {
-      // Base64 to File Object conversion
-      const res = await fetch(imageSrc);
-      const blob = await res.blob();
-      const file = new File([blob], "punch-out.jpg", { type: "image/jpeg" });
+      // 100% Safe Base64 to File Object conversion
+      const arr = imageSrc.split(",");
+      const mime = arr[0].match(/:(.*?);/)[1];
+      const bstr = atob(arr[1]);
+      let n = bstr.length;
+      const u8arr = new Uint8Array(n);
+      while (n--) {
+        u8arr[n] = bstr.charCodeAt(n);
+      }
+      const file = new File([u8arr], "punch-out.jpg", { type: mime });
 
       const formData = new FormData();
-      formData.append("image", file);
+      formData.append("image", file); // Key 'image' matching backend
 
       // Call API with form data
       const result = await punchOutEmployee(formData);
@@ -273,10 +310,19 @@ const Dashboard = () => {
         navigate("/punch-in");
       }, 1800);
     } catch (err) {
-      showNotification(
-        err.response?.data?.message || "Failed to punch out. Please try again.",
-        "error",
-      );
+      console.error("Punch Out Error:", err);
+      const errorMsg =
+        err.response?.data?.message || "Failed to punch out. Please try again.";
+      showNotification(errorMsg, "error");
+
+      // AGAR ERROR "no active punch-in" HAI TOH LOGOUT OPTION ON KAR DEIN
+      if (
+        errorMsg.toLowerCase().includes("no active punch-in") ||
+        errorMsg.toLowerCase().includes("no active punch")
+      ) {
+        setShowLogoutOption(true);
+      }
+
       setShowPunchOutCamera(false);
     } finally {
       setPunchOutLoading(false);
@@ -453,6 +499,9 @@ const Dashboard = () => {
                 screenshotFormat="image/jpeg"
                 videoConstraints={{ facingMode: "user" }}
                 className="w-full h-auto object-cover aspect-square"
+                onUserMediaError={() =>
+                  console.warn("Camera access denied or failed for punch-out.")
+                }
               />
             </div>
 
@@ -501,6 +550,17 @@ const Dashboard = () => {
               </strong>
             </span>
           </div>
+
+          {/* LOGOUT OPTION (Visible when NO active punch in is found) */}
+          {showLogoutOption && (
+            <button
+              onClick={handleLogout}
+              className="flex items-center gap-2 px-4 py-2 bg-slate-800 hover:bg-slate-900 text-white border border-slate-700 text-xs font-bold rounded-xl transition-all cursor-pointer shadow-sm shadow-slate-200"
+            >
+              <LogOut className="h-3.5 w-3.5" />
+              <span>Logout</span>
+            </button>
+          )}
 
           <button
             onClick={handlePunchOutClick}
