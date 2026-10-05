@@ -27,6 +27,9 @@ import {
   AlertTriangle,
   Camera,
   X,
+  Building2,
+  UploadCloud,
+  Eye,
 } from "lucide-react";
 import {
   getTodayAttendance,
@@ -35,12 +38,16 @@ import {
 import { getEmployeeProfile } from "../service/api/auth";
 import { uploadDailyTask, getDailyTasks } from "../service/api/task";
 import { getMySalary } from "../service/api/salary";
+import {
+  getEmployeeAssignedProjects,
+  submitDailyResponsibility,
+} from "../service/api/activeClient";
 import logo from "../assets/logo.png";
 
 const Dashboard = () => {
   const navigate = useNavigate();
   const fileInputRef = useRef(null);
-  const punchOutWebcamRef = useRef(null); // Ref for Punch Out camera
+  const punchOutWebcamRef = useRef(null);
 
   const [activeTab, setActiveTab] = useState("tasks");
   const [punchInTime, setPunchInTime] = useState("");
@@ -48,10 +55,9 @@ const Dashboard = () => {
   const [employee, setEmployee] = useState(null);
   const [todayAttendance, setTodayAttendance] = useState(null);
 
-  // Punch Out & Logout specific states
   const [showPunchOutCamera, setShowPunchOutCamera] = useState(false);
   const [punchOutLoading, setPunchOutLoading] = useState(false);
-  const [showLogoutOption, setShowLogoutOption] = useState(false); // New state for logout option
+  const [showLogoutOption, setShowLogoutOption] = useState(false);
 
   const [toast, setToast] = useState({
     show: false,
@@ -68,6 +74,15 @@ const Dashboard = () => {
 
   const [salaryData, setSalaryData] = useState(null);
   const [salaryLoading, setSalaryLoading] = useState(false);
+
+  const [clientProjects, setClientProjects] = useState([]);
+  const [clientProjectsLoading, setClientProjectsLoading] = useState(false);
+  const [submittingProjectId, setSubmittingProjectId] = useState(null);
+  const [selectedProjectId, setSelectedProjectId] = useState("");
+  const [clientTaskText, setClientTaskText] = useState("");
+  const [clientComment, setClientComment] = useState("");
+  const [clientScreenshot, setClientScreenshot] = useState(null);
+  const [modalImage, setModalImage] = useState(null);
 
   const [currentPage, setCurrentPage] = useState(1);
   const [itemsPerPage] = useState(5);
@@ -155,6 +170,22 @@ const Dashboard = () => {
     }
   };
 
+  const fetchClientProjects = async () => {
+    setClientProjectsLoading(true);
+    try {
+      const res = await getEmployeeAssignedProjects();
+      if (res?.success && Array.isArray(res?.data)) {
+        setClientProjects(res.data);
+      } else {
+        setClientProjects([]);
+      }
+    } catch (err) {
+      setClientProjects([]);
+    } finally {
+      setClientProjectsLoading(false);
+    }
+  };
+
   useEffect(() => {
     const fetchProfile = async () => {
       try {
@@ -189,12 +220,10 @@ const Dashboard = () => {
             setWorkSeconds(diffSeconds > 0 ? diffSeconds : 0);
           }
 
-          // Agar data hai, lekin status "punched-in" nahi hai, tab bhi logout option dikhao
           if (data.status !== "punched-in") {
             setShowLogoutOption(true);
           }
         } else {
-          // Agar database me aaj ka koi attendance record hi nahi mila, toh logout option dikhao
           setShowLogoutOption(true);
         }
       } catch (err) {
@@ -215,6 +244,7 @@ const Dashboard = () => {
     fetchTodayAttendanceData();
     fetchTasks(selectedFilterDate);
     fetchSalary();
+    fetchClientProjects();
 
     const interval = setInterval(() => {
       setWorkSeconds((prev) => prev + 1);
@@ -231,6 +261,8 @@ const Dashboard = () => {
   useEffect(() => {
     if (activeTab === "salary") {
       fetchSalary();
+    } else if (activeTab === "client-projects") {
+      fetchClientProjects();
     }
   }, [activeTab]);
 
@@ -241,46 +273,34 @@ const Dashboard = () => {
     return `${h}:${m}:${s}`;
   };
 
-  // Safe manual logout function
   const handleLogout = () => {
-    localStorage.removeItem("token");
-    localStorage.removeItem("employee");
-    localStorage.removeItem("punchInTime");
-    localStorage.removeItem("punchInTimestamp");
+    localStorage.clear();
     navigate("/login");
   };
 
-  // Button click opens camera modal
   const handlePunchOutClick = () => {
     setShowPunchOutCamera(true);
   };
 
-  // Safed (White) image banane ka function (Fallback for broken camera)
   const createWhiteImage = () => {
     const canvas = document.createElement("canvas");
     canvas.width = 640;
     canvas.height = 480;
     const ctx = canvas.getContext("2d");
-    ctx.fillStyle = "white"; // White background
+    ctx.fillStyle = "white";
     ctx.fillRect(0, 0, canvas.width, canvas.height);
     return canvas.toDataURL("image/jpeg");
   };
 
-  // Confirm punch out with image
   const confirmPunchOut = async () => {
     let imageSrc = punchOutWebcamRef.current?.getScreenshot();
 
-    // Agar camera fail ho jaye toh white image create karein
     if (!imageSrc) {
-      console.warn(
-        "Camera failed to capture, using white fallback image for punch-out.",
-      );
       imageSrc = createWhiteImage();
     }
 
     setPunchOutLoading(true);
     try {
-      // 100% Safe Base64 to File Object conversion
       const arr = imageSrc.split(",");
       const mime = arr[0].match(/:(.*?);/)[1];
       const bstr = atob(arr[1]);
@@ -292,9 +312,8 @@ const Dashboard = () => {
       const file = new File([u8arr], "punch-out.jpg", { type: mime });
 
       const formData = new FormData();
-      formData.append("image", file); // Key 'image' matching backend
+      formData.append("image", file);
 
-      // Call API with form data
       const result = await punchOutEmployee(formData);
 
       showNotification(
@@ -310,12 +329,10 @@ const Dashboard = () => {
         navigate("/punch-in");
       }, 1800);
     } catch (err) {
-      console.error("Punch Out Error:", err);
       const errorMsg =
         err.response?.data?.message || "Failed to punch out. Please try again.";
       showNotification(errorMsg, "error");
 
-      // AGAR ERROR "no active punch-in" HAI TOH LOGOUT OPTION ON KAR DEIN
       if (
         errorMsg.toLowerCase().includes("no active punch-in") ||
         errorMsg.toLowerCase().includes("no active punch")
@@ -396,6 +413,43 @@ const Dashboard = () => {
     }
   };
 
+  const handleClientTaskSubmit = async (e, projectId) => {
+    e.preventDefault();
+    if (!clientTaskText.trim()) return;
+
+    setSubmittingProjectId(projectId);
+    try {
+      const formData = new FormData();
+      formData.append("projectId", projectId);
+      formData.append("taskText", clientTaskText.trim());
+      formData.append("comment", clientComment.trim());
+      if (clientScreenshot) {
+        formData.append("screenshot", clientScreenshot);
+      }
+
+      const res = await submitDailyResponsibility(formData);
+      if (res?.success) {
+        showNotification(
+          "Daily responsibility submitted with proof successfully!",
+        );
+        setClientTaskText("");
+        setClientComment("");
+        setClientScreenshot(null);
+        setSelectedProjectId("");
+        fetchClientProjects();
+      } else {
+        showNotification(res?.message || "Submission failed", "error");
+      }
+    } catch (err) {
+      showNotification(
+        err.response?.data?.message || "Error submitting responsibility",
+        "error",
+      );
+    } finally {
+      setSubmittingProjectId(null);
+    }
+  };
+
   const handleApplyLeave = (e) => {
     e.preventDefault();
     if (!leaveForm.from || !leaveForm.to || !leaveForm.reason) return;
@@ -444,7 +498,6 @@ const Dashboard = () => {
 
   return (
     <div className="min-h-screen w-full bg-slate-50/50 flex flex-col overflow-x-hidden relative text-slate-800 antialiased">
-      {/* SUCCESS/ERROR NOTIFICATION */}
       {toast.show && (
         <div className="fixed top-6 left-1/2 -translate-x-1/2 sm:left-auto sm:right-6 sm:translate-x-0 z-[9999] flex items-center gap-3 bg-white px-5 py-3.5 rounded-2xl shadow-xl transition-all duration-300 border border-slate-100">
           <div
@@ -471,7 +524,6 @@ const Dashboard = () => {
         </div>
       )}
 
-      {/* PUNCH OUT CAMERA MODAL */}
       {showPunchOutCamera && (
         <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/80 backdrop-blur-sm p-4 transition-all duration-300">
           <div className="bg-white p-5 sm:p-6 rounded-3xl w-full max-w-sm shadow-2xl">
@@ -499,9 +551,6 @@ const Dashboard = () => {
                 screenshotFormat="image/jpeg"
                 videoConstraints={{ facingMode: "user" }}
                 className="w-full h-auto object-cover aspect-square"
-                onUserMediaError={() =>
-                  console.warn("Camera access denied or failed for punch-out.")
-                }
               />
             </div>
 
@@ -526,7 +575,6 @@ const Dashboard = () => {
         </div>
       )}
 
-      {/* NAVBAR */}
       <nav className="sticky top-0 z-30 w-full bg-white/90 backdrop-blur-md border-b border-slate-200/80 px-4 sm:px-8 py-3.5 flex items-center justify-between">
         <div className="flex items-center gap-3">
           <img src={logo} alt="Ecurve Logo" className="h-9 object-contain" />
@@ -551,7 +599,6 @@ const Dashboard = () => {
             </span>
           </div>
 
-          {/* LOGOUT OPTION (Visible when NO active punch in is found) */}
           {showLogoutOption && (
             <button
               onClick={handleLogout}
@@ -582,6 +629,11 @@ const Dashboard = () => {
         <div className="flex items-center gap-2 py-2.5 max-w-6xl mx-auto">
           {[
             { id: "tasks", label: "Daily Tasks", icon: CheckSquare },
+            {
+              id: "client-projects",
+              label: "Client Projects",
+              icon: Building2,
+            },
             { id: "profile", label: "Profile & ID Card", icon: User },
             { id: "projects", label: "Total Projects", icon: Briefcase },
             { id: "salary", label: "Salary Slip", icon: CreditCard },
@@ -609,7 +661,6 @@ const Dashboard = () => {
       </div>
 
       <main className="flex-1 max-w-6xl mx-auto w-full p-4 sm:p-8 space-y-6">
-        {/* ATTENDANCE SUMMARY CARD */}
         <div className="w-full bg-gradient-to-r from-emerald-50/70 via-white to-sky-50/60 border border-emerald-200/70 rounded-3xl p-5 sm:p-6 shadow-sm">
           <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
             <div className="flex items-center gap-4">
@@ -676,7 +727,229 @@ const Dashboard = () => {
           </div>
         </div>
 
-        {/* TABS CONTENT */}
+        {/* CLIENT PROJECTS TAB */}
+        {activeTab === "client-projects" && (
+          <div className="space-y-6">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div>
+                <h2 className="text-xl font-bold text-slate-900">
+                  Assigned Client Projects & Daily Responsibilities
+                </h2>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  Your assigned duties remain active daily. Select a date to
+                  upload or check your work proof.
+                </p>
+              </div>
+
+              <div className="flex items-center gap-2">
+                <div className="relative flex items-center">
+                  <Calendar className="absolute left-3.5 h-3.5 w-3.5 text-slate-400" />
+                  <input
+                    type="date"
+                    value={selectedFilterDate}
+                    onChange={(e) => setSelectedFilterDate(e.target.value)}
+                    className="pl-9 pr-3.5 py-2 bg-white border border-slate-200 rounded-xl text-xs outline-none focus:border-sky-500 font-medium text-slate-700 shadow-sm cursor-pointer"
+                  />
+                </div>
+              </div>
+            </div>
+
+            {clientProjectsLoading ? (
+              <div className="py-20 flex justify-center">
+                <Loader2 className="h-6 w-6 animate-spin text-sky-500" />
+              </div>
+            ) : clientProjects.length === 0 ? (
+              <div className="py-16 text-center text-xs text-slate-400 bg-white rounded-3xl border border-slate-200 shadow-sm">
+                No active client projects assigned to you yet.
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                {clientProjects.map((proj) => {
+                  const todaysSubmissions = (proj.submissions || []).filter(
+                    (sub) => {
+                      const subDate = new Date(sub.submittedAt)
+                        .toISOString()
+                        .split("T")[0];
+                      return subDate === selectedFilterDate;
+                    },
+                  );
+
+                  return (
+                    <div
+                      key={proj._id}
+                      className="bg-white border border-slate-200 rounded-3xl p-6 shadow-sm space-y-5 flex flex-col justify-between"
+                    >
+                      <div className="space-y-3">
+                        <div className="flex items-center justify-between">
+                          <span className="text-[10px] font-extrabold uppercase px-2.5 py-1 bg-sky-100 text-sky-700 rounded-lg flex items-center gap-1.5">
+                            <Building2 className="h-3 w-3" />
+                            {proj.clientName}
+                          </span>
+                          {proj.deadline && (
+                            <span className="text-[11px] font-mono text-slate-400">
+                              Deadline: {proj.deadline}
+                            </span>
+                          )}
+                        </div>
+
+                        <h3 className="text-base font-extrabold text-slate-900">
+                          {proj.projectName}
+                        </h3>
+                        {proj.description && (
+                          <p className="text-xs text-slate-600">
+                            {proj.description}
+                          </p>
+                        )}
+
+                        <div className="pt-2 border-t border-slate-100 space-y-2">
+                          <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wide">
+                            Permanent Assigned Responsibilities (Daily Duties):
+                          </span>
+                          <ul className="space-y-1.5">
+                            {proj.tasks?.map((t, i) => (
+                              <li
+                                key={i}
+                                className="text-xs bg-slate-50 p-2.5 rounded-xl border border-slate-100 text-slate-700 font-medium"
+                              >
+                                • {t.text}
+                              </li>
+                            ))}
+                          </ul>
+                        </div>
+
+                        <div className="pt-2 border-t border-slate-100 space-y-2">
+                          <div className="flex items-center justify-between">
+                            <span className="text-[11px] font-bold text-emerald-600 uppercase tracking-wide">
+                              Submissions for Date: {selectedFilterDate}
+                            </span>
+                          </div>
+
+                          {todaysSubmissions.length > 0 ? (
+                            <div className="space-y-2">
+                              {todaysSubmissions.map((sub, sIdx) => (
+                                <div
+                                  key={sIdx}
+                                  className="bg-emerald-50/50 p-3 rounded-xl border border-emerald-100 text-xs space-y-1.5"
+                                >
+                                  <div className="flex justify-between items-center">
+                                    <span className="font-bold text-slate-800">
+                                      {sub.taskText}
+                                    </span>
+                                    <span className="text-[10px] text-emerald-700 font-semibold bg-emerald-100 px-2 py-0.5 rounded">
+                                      Submitted
+                                    </span>
+                                  </div>
+                                  {sub.comment && (
+                                    <p className="text-slate-500 italic">
+                                      "{sub.comment}"
+                                    </p>
+                                  )}
+                                  {sub.screenshot && (
+                                    <button
+                                      onClick={() =>
+                                        setModalImage(sub.screenshot)
+                                      }
+                                      className="text-[11px] font-bold text-sky-600 hover:underline flex items-center gap-1 cursor-pointer pt-1"
+                                    >
+                                      <Eye className="h-3 w-3" /> View
+                                      Screenshot Proof
+                                    </button>
+                                  )}
+                                </div>
+                              ))}
+                            </div>
+                          ) : (
+                            <p className="text-xs text-slate-400 italic">
+                              No update uploaded for {selectedFilterDate} yet.
+                              You can submit below.
+                            </p>
+                          )}
+                        </div>
+                      </div>
+
+                      <div className="pt-4 border-t border-slate-100">
+                        {selectedProjectId === proj._id ? (
+                          <form
+                            onSubmit={(e) =>
+                              handleClientTaskSubmit(e, proj._id)
+                            }
+                            className="space-y-3 bg-slate-50 p-4 rounded-2xl border border-slate-200"
+                          >
+                            <div className="flex items-center justify-between">
+                              <span className="text-xs font-bold text-slate-900">
+                                Upload Update for: {selectedFilterDate}
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() => setSelectedProjectId("")}
+                                className="text-slate-400 hover:text-slate-600 text-xs cursor-pointer"
+                              >
+                                Cancel
+                              </button>
+                            </div>
+
+                            <input
+                              type="text"
+                              required
+                              placeholder="What did you complete today? (e.g. Completed daily posters)"
+                              value={clientTaskText}
+                              onChange={(e) =>
+                                setClientTaskText(e.target.value)
+                              }
+                              className="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-xs outline-none focus:border-sky-500"
+                            />
+
+                            <input
+                              type="text"
+                              placeholder="Optional remarks / comments"
+                              value={clientComment}
+                              onChange={(e) => setClientComment(e.target.value)}
+                              className="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-xs outline-none focus:border-sky-500"
+                            />
+
+                            <div className="space-y-1">
+                              <label className="block text-[11px] font-semibold text-slate-500">
+                                Upload Screenshot Proof
+                              </label>
+                              <input
+                                type="file"
+                                accept="image/*"
+                                onChange={(e) =>
+                                  setClientScreenshot(e.target.files[0])
+                                }
+                                className="w-full text-xs text-slate-500 file:mr-4 file:py-1.5 file:px-3 file:rounded-xl file:border-0 file:text-xs file:font-bold file:bg-sky-50 file:text-sky-700 hover:file:bg-sky-100 cursor-pointer"
+                              />
+                            </div>
+
+                            <button
+                              type="submit"
+                              disabled={submittingProjectId === proj._id}
+                              className="w-full py-2 bg-sky-500 hover:bg-sky-600 text-white rounded-xl text-xs font-bold shadow-md shadow-sky-500/20 flex items-center justify-center gap-2 cursor-pointer"
+                            >
+                              {submittingProjectId === proj._id && (
+                                <Loader2 className="h-4 w-4 animate-spin" />
+                              )}
+                              <span>Submit Daily Update</span>
+                            </button>
+                          </form>
+                        ) : (
+                          <button
+                            onClick={() => setSelectedProjectId(proj._id)}
+                            className="w-full py-2.5 bg-slate-900 hover:bg-slate-800 text-white rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center justify-center gap-2"
+                          >
+                            <UploadCloud className="h-4 w-4" />
+                            <span>Submit Update for {selectedFilterDate}</span>
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        )}
+
         {activeTab === "tasks" && (
           <div className="space-y-6">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
