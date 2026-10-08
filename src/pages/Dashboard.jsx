@@ -77,9 +77,7 @@ const Dashboard = () => {
 
   const [clientProjects, setClientProjects] = useState([]);
   const [clientProjectsLoading, setClientProjectsLoading] = useState(false);
-  const [submittingProjectId, setSubmittingProjectId] = useState(null);
-  const [selectedProjectId, setSelectedProjectId] = useState("");
-  const [clientTaskText, setClientTaskText] = useState("");
+  const [submittingTaskId, setSubmittingTaskId] = useState(null);
   const [clientComment, setClientComment] = useState("");
   const [clientScreenshot, setClientScreenshot] = useState(null);
   const [modalImage, setModalImage] = useState(null);
@@ -413,15 +411,14 @@ const Dashboard = () => {
     }
   };
 
-  const handleClientTaskSubmit = async (e, projectId) => {
+  const handleClientTaskSubmit = async (e, projectId, taskId) => {
     e.preventDefault();
-    if (!clientTaskText.trim()) return;
 
-    setSubmittingProjectId(projectId);
+    setSubmittingTaskId(taskId);
     try {
       const formData = new FormData();
       formData.append("projectId", projectId);
-      formData.append("taskText", clientTaskText.trim());
+      formData.append("taskId", taskId);
       formData.append("comment", clientComment.trim());
       if (clientScreenshot) {
         formData.append("screenshot", clientScreenshot);
@@ -429,13 +426,10 @@ const Dashboard = () => {
 
       const res = await submitDailyResponsibility(formData);
       if (res?.success) {
-        showNotification(
-          "Daily responsibility submitted with proof successfully!",
-        );
-        setClientTaskText("");
+        showNotification("Daily responsibility submitted successfully!");
         setClientComment("");
         setClientScreenshot(null);
-        setSelectedProjectId("");
+        setSubmittingTaskId(null);
         fetchClientProjects();
       } else {
         showNotification(res?.message || "Submission failed", "error");
@@ -446,7 +440,7 @@ const Dashboard = () => {
         "error",
       );
     } finally {
-      setSubmittingProjectId(null);
+      setSubmittingTaskId(null);
     }
   };
 
@@ -624,7 +618,6 @@ const Dashboard = () => {
         </div>
       </nav>
 
-      {/* TAB NAVIGATION */}
       <div className="w-full bg-white border-b border-slate-200/80 px-4 sm:px-8 overflow-x-auto">
         <div className="flex items-center gap-2 py-2.5 max-w-6xl mx-auto">
           {[
@@ -727,31 +720,16 @@ const Dashboard = () => {
           </div>
         </div>
 
-        {/* CLIENT PROJECTS TAB */}
         {activeTab === "client-projects" && (
           <div className="space-y-6">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-              <div>
-                <h2 className="text-xl font-bold text-slate-900">
-                  Assigned Client Projects & Daily Responsibilities
-                </h2>
-                <p className="text-xs text-slate-500 mt-0.5">
-                  Your assigned duties remain active daily. Select a date to
-                  upload or check your work proof.
-                </p>
-              </div>
-
-              <div className="flex items-center gap-2">
-                <div className="relative flex items-center">
-                  <Calendar className="absolute left-3.5 h-3.5 w-3.5 text-slate-400" />
-                  <input
-                    type="date"
-                    value={selectedFilterDate}
-                    onChange={(e) => setSelectedFilterDate(e.target.value)}
-                    className="pl-9 pr-3.5 py-2 bg-white border border-slate-200 rounded-xl text-xs outline-none focus:border-sky-500 font-medium text-slate-700 shadow-sm cursor-pointer"
-                  />
-                </div>
-              </div>
+            <div>
+              <h2 className="text-xl font-bold text-slate-900">
+                Assigned Client Projects & Week-Wise Schedule
+              </h2>
+              <p className="text-xs text-slate-500 mt-0.5">
+                Review your assigned week and day-wise tasks and submit work
+                proofs.
+              </p>
             </div>
 
             {clientProjectsLoading ? (
@@ -764,187 +742,169 @@ const Dashboard = () => {
               </div>
             ) : (
               <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                {clientProjects.map((proj) => {
-                  const todaysSubmissions = (proj.submissions || []).filter(
-                    (sub) => {
-                      const subDate = new Date(sub.submittedAt)
-                        .toISOString()
-                        .split("T")[0];
-                      return subDate === selectedFilterDate;
-                    },
-                  );
-
-                  return (
-                    <div
-                      key={proj._id}
-                      className="bg-white border border-slate-200 rounded-3xl p-6 shadow-sm space-y-5 flex flex-col justify-between"
-                    >
-                      <div className="space-y-3">
-                        <div className="flex items-center justify-between">
-                          <span className="text-[10px] font-extrabold uppercase px-2.5 py-1 bg-sky-100 text-sky-700 rounded-lg flex items-center gap-1.5">
-                            <Building2 className="h-3 w-3" />
-                            {proj.clientName}
+                {clientProjects.map((proj) => (
+                  <div
+                    key={proj._id}
+                    className="bg-white border border-slate-200 rounded-3xl p-6 shadow-sm space-y-5 flex flex-col justify-between"
+                  >
+                    <div className="space-y-3">
+                      <div className="flex items-center justify-between">
+                        <span className="text-[10px] font-extrabold uppercase px-2.5 py-1 bg-sky-100 text-sky-700 rounded-lg flex items-center gap-1.5">
+                          <Building2 className="h-3 w-3" />
+                          {proj.clientName}
+                        </span>
+                        {proj.monthYear && (
+                          <span className="text-[11px] font-mono text-slate-400">
+                            Month/Year: {proj.monthYear}
                           </span>
-                          {proj.deadline && (
-                            <span className="text-[11px] font-mono text-slate-400">
-                              Deadline: {proj.deadline}
-                            </span>
-                          )}
-                        </div>
-
-                        <h3 className="text-base font-extrabold text-slate-900">
-                          {proj.projectName}
-                        </h3>
-                        {proj.description && (
-                          <p className="text-xs text-slate-600">
-                            {proj.description}
-                          </p>
                         )}
+                      </div>
 
-                        <div className="pt-2 border-t border-slate-100 space-y-2">
-                          <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wide">
-                            Permanent Assigned Responsibilities (Daily Duties):
-                          </span>
-                          <ul className="space-y-1.5">
-                            {proj.tasks?.map((t, i) => (
-                              <li
-                                key={i}
-                                className="text-xs bg-slate-50 p-2.5 rounded-xl border border-slate-100 text-slate-700 font-medium"
+                      <h3 className="text-base font-extrabold text-slate-900">
+                        {proj.projectName}
+                      </h3>
+                      {proj.description && (
+                        <p className="text-xs text-slate-600">
+                          {proj.description}
+                        </p>
+                      )}
+
+                      <div className="pt-2 border-t border-slate-100 space-y-3">
+                        <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wide">
+                          Assigned Week & Day Schedule:
+                        </span>
+                        <div className="space-y-2.5">
+                          {proj.tasks?.map((t) => {
+                            const isTaskSubmitted = (
+                              proj.submissions || []
+                            ).some(
+                              (sub) =>
+                                sub.taskId?.toString() === t._id?.toString(),
+                            );
+
+                            return (
+                              <div
+                                key={t._id}
+                                className="text-xs bg-slate-50 p-3 rounded-2xl border border-slate-200 space-y-2"
                               >
-                                • {t.text}
-                              </li>
-                            ))}
-                          </ul>
-                        </div>
-
-                        <div className="pt-2 border-t border-slate-100 space-y-2">
-                          <div className="flex items-center justify-between">
-                            <span className="text-[11px] font-bold text-emerald-600 uppercase tracking-wide">
-                              Submissions for Date: {selectedFilterDate}
-                            </span>
-                          </div>
-
-                          {todaysSubmissions.length > 0 ? (
-                            <div className="space-y-2">
-                              {todaysSubmissions.map((sub, sIdx) => (
-                                <div
-                                  key={sIdx}
-                                  className="bg-emerald-50/50 p-3 rounded-xl border border-emerald-100 text-xs space-y-1.5"
-                                >
-                                  <div className="flex justify-between items-center">
-                                    <span className="font-bold text-slate-800">
-                                      {sub.taskText}
-                                    </span>
-                                    <span className="text-[10px] text-emerald-700 font-semibold bg-emerald-100 px-2 py-0.5 rounded">
+                                <div className="flex items-center justify-between">
+                                  <span className="font-bold text-slate-700 bg-white px-2 py-0.5 rounded-md border border-slate-200">
+                                    {t.week}
+                                  </span>
+                                  {isTaskSubmitted ? (
+                                    <span className="text-[10px] font-bold text-emerald-600 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-md flex items-center gap-1">
+                                      <CheckCircle className="h-3 w-3" />{" "}
                                       Submitted
                                     </span>
-                                  </div>
-                                  {sub.comment && (
-                                    <p className="text-slate-500 italic">
-                                      "{sub.comment}"
-                                    </p>
-                                  )}
-                                  {sub.screenshot && (
-                                    <button
-                                      onClick={() =>
-                                        setModalImage(sub.screenshot)
-                                      }
-                                      className="text-[11px] font-bold text-sky-600 hover:underline flex items-center gap-1 cursor-pointer pt-1"
-                                    >
-                                      <Eye className="h-3 w-3" /> View
-                                      Screenshot Proof
-                                    </button>
+                                  ) : (
+                                    <span className="text-[10px] font-bold text-amber-600 bg-amber-50 border border-amber-200 px-2 py-0.5 rounded-md">
+                                      Pending
+                                    </span>
                                   )}
                                 </div>
-                              ))}
-                            </div>
-                          ) : (
-                            <p className="text-xs text-slate-400 italic">
-                              No update uploaded for {selectedFilterDate} yet.
-                              You can submit below.
-                            </p>
-                          )}
+
+                                <p className="text-slate-900 font-semibold">
+                                  {t.text}
+                                </p>
+
+                                <div className="flex flex-wrap gap-1 pt-1">
+                                  {t.days?.map((day, dIdx) => (
+                                    <span
+                                      key={dIdx}
+                                      className="text-[10px] bg-sky-50 text-sky-700 border border-sky-100 px-2 py-0.5 rounded-md font-semibold"
+                                    >
+                                      {day}
+                                    </span>
+                                  ))}
+                                </div>
+
+                                {!isTaskSubmitted && (
+                                  <form
+                                    onSubmit={(e) =>
+                                      handleClientTaskSubmit(e, proj._id, t._id)
+                                    }
+                                    className="pt-2 border-t border-slate-200 space-y-2 mt-2"
+                                  >
+                                    <input
+                                      type="text"
+                                      placeholder="Remarks / comments (optional)"
+                                      value={clientComment}
+                                      onChange={(e) =>
+                                        setClientComment(e.target.value)
+                                      }
+                                      className="w-full px-3 py-1.5 bg-white border border-slate-200 rounded-xl text-xs outline-none focus:border-sky-500"
+                                    />
+                                    <div className="flex items-center gap-2">
+                                      <input
+                                        type="file"
+                                        accept="image/*"
+                                        onChange={(e) =>
+                                          setClientScreenshot(e.target.files[0])
+                                        }
+                                        className="w-full text-[10px] text-slate-500 file:mr-2 file:py-1 file:px-2.5 file:rounded-xl file:border-0 file:text-[10px] file:font-bold file:bg-sky-50 file:text-sky-700 hover:file:bg-sky-100 cursor-pointer"
+                                      />
+                                      <button
+                                        type="submit"
+                                        disabled={submittingTaskId === t._id}
+                                        className="px-4 py-1.5 bg-sky-500 hover:bg-sky-600 text-white rounded-xl text-xs font-bold shadow-sm shadow-sky-500/20 flex items-center justify-center gap-1 cursor-pointer shrink-0"
+                                      >
+                                        {submittingTaskId === t._id && (
+                                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                                        )}
+                                        <span>Submit</span>
+                                      </button>
+                                    </div>
+                                  </form>
+                                )}
+                              </div>
+                            );
+                          })}
                         </div>
                       </div>
 
-                      <div className="pt-4 border-t border-slate-100">
-                        {selectedProjectId === proj._id ? (
-                          <form
-                            onSubmit={(e) =>
-                              handleClientTaskSubmit(e, proj._id)
-                            }
-                            className="space-y-3 bg-slate-50 p-4 rounded-2xl border border-slate-200"
-                          >
-                            <div className="flex items-center justify-between">
-                              <span className="text-xs font-bold text-slate-900">
-                                Upload Update for: {selectedFilterDate}
-                              </span>
-                              <button
-                                type="button"
-                                onClick={() => setSelectedProjectId("")}
-                                className="text-slate-400 hover:text-slate-600 text-xs cursor-pointer"
+                      <div className="pt-2 border-t border-slate-100 space-y-2">
+                        <span className="text-[11px] font-bold text-emerald-600 uppercase tracking-wide">
+                          Your Submissions History:
+                        </span>
+
+                        {proj.submissions?.length > 0 ? (
+                          <div className="space-y-2 max-h-40 overflow-y-auto pr-1">
+                            {proj.submissions.map((sub, sIdx) => (
+                              <div
+                                key={sIdx}
+                                className="bg-emerald-50/50 p-2.5 rounded-xl border border-emerald-100 text-xs space-y-1"
                               >
-                                Cancel
-                              </button>
-                            </div>
-
-                            <input
-                              type="text"
-                              required
-                              placeholder="What did you complete today? (e.g. Completed daily posters)"
-                              value={clientTaskText}
-                              onChange={(e) =>
-                                setClientTaskText(e.target.value)
-                              }
-                              className="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-xs outline-none focus:border-sky-500"
-                            />
-
-                            <input
-                              type="text"
-                              placeholder="Optional remarks / comments"
-                              value={clientComment}
-                              onChange={(e) => setClientComment(e.target.value)}
-                              className="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-xs outline-none focus:border-sky-500"
-                            />
-
-                            <div className="space-y-1">
-                              <label className="block text-[11px] font-semibold text-slate-500">
-                                Upload Screenshot Proof
-                              </label>
-                              <input
-                                type="file"
-                                accept="image/*"
-                                onChange={(e) =>
-                                  setClientScreenshot(e.target.files[0])
-                                }
-                                className="w-full text-xs text-slate-500 file:mr-4 file:py-1.5 file:px-3 file:rounded-xl file:border-0 file:text-xs file:font-bold file:bg-sky-50 file:text-sky-700 hover:file:bg-sky-100 cursor-pointer"
-                              />
-                            </div>
-
-                            <button
-                              type="submit"
-                              disabled={submittingProjectId === proj._id}
-                              className="w-full py-2 bg-sky-500 hover:bg-sky-600 text-white rounded-xl text-xs font-bold shadow-md shadow-sky-500/20 flex items-center justify-center gap-2 cursor-pointer"
-                            >
-                              {submittingProjectId === proj._id && (
-                                <Loader2 className="h-4 w-4 animate-spin" />
-                              )}
-                              <span>Submit Daily Update</span>
-                            </button>
-                          </form>
+                                <p className="font-bold text-slate-800">
+                                  {sub.taskText}
+                                </p>
+                                {sub.comment && (
+                                  <p className="text-slate-500 italic">
+                                    "{sub.comment}"
+                                  </p>
+                                )}
+                                {sub.screenshot && (
+                                  <button
+                                    onClick={() =>
+                                      setModalImage(sub.screenshot)
+                                    }
+                                    className="text-[11px] font-bold text-sky-600 hover:underline flex items-center gap-1 cursor-pointer pt-0.5"
+                                  >
+                                    <Eye className="h-3 w-3" /> View Screenshot
+                                    Proof
+                                  </button>
+                                )}
+                              </div>
+                            ))}
+                          </div>
                         ) : (
-                          <button
-                            onClick={() => setSelectedProjectId(proj._id)}
-                            className="w-full py-2.5 bg-slate-900 hover:bg-slate-800 text-white rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center justify-center gap-2"
-                          >
-                            <UploadCloud className="h-4 w-4" />
-                            <span>Submit Update for {selectedFilterDate}</span>
-                          </button>
+                          <p className="text-xs text-slate-400 italic">
+                            No submissions made yet.
+                          </p>
                         )}
                       </div>
                     </div>
-                  );
-                })}
+                  </div>
+                ))}
               </div>
             )}
           </div>
@@ -1863,6 +1823,27 @@ const Dashboard = () => {
           </div>
         )}
       </main>
+
+      {modalImage && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm">
+          <div className="relative max-w-lg w-full bg-white rounded-3xl p-4 shadow-2xl flex flex-col items-center">
+            <button
+              onClick={() => setModalImage(null)}
+              className="absolute top-4 right-4 p-2 rounded-full bg-slate-100 text-slate-600 hover:bg-slate-200 cursor-pointer"
+            >
+              <X className="h-5 w-5" />
+            </button>
+            <h3 className="text-sm font-bold text-slate-800 mb-3 self-start pl-2">
+              Submission Screenshot Proof
+            </h3>
+            <img
+              src={modalImage}
+              alt="Preview"
+              className="max-h-[75vh] w-auto rounded-2xl object-contain border border-slate-100"
+            />
+          </div>
+        </div>
+      )}
     </div>
   );
 };
