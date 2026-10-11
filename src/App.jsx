@@ -15,7 +15,8 @@ const PublicRoute = ({ children }) => {
 
 function App() {
   return (
-    <BrowserRouter>
+    // basename="/erp" add kiya hai
+    <BrowserRouter basename="/erp">
       <Routes>
         <Route path="/" element={<Navigate to="/login" replace />} />
 
