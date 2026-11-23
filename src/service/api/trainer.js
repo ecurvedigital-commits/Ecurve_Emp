@@ -32,3 +32,8 @@ export const reviewTrainerTaskSubmission = async ({
   );
   return response.data;
 };
+
+export const deleteTrainerCreatorTask = async (taskId) => {
+  const response = await api.delete(`/trainer/creator-tasks/${taskId}`);
+  return response.data;
+};

@@ -32,13 +32,29 @@ const Login = () => {
       const data = await loginEmployee({ email, password });
 
       if (data.success && data.token) {
+        const account = data.user || data.employee;
+        const isContentCreator = account?.role === "content_creator";
         localStorage.setItem("token", data.token);
-        localStorage.setItem("accountType", "employee");
-        localStorage.setItem("employee", JSON.stringify(data.employee));
-        setSuccessToast(data.message || "Login successful!");
+        localStorage.setItem(
+          "accountType",
+          isContentCreator ? "content_creator" : "employee",
+        );
+        if (isContentCreator) {
+          localStorage.setItem("contentCreator", JSON.stringify(account));
+        } else {
+          localStorage.setItem("employee", JSON.stringify(account));
+        }
+        setSuccessToast(
+          data.message ||
+            (isContentCreator
+              ? "Welcome to Ecurve!"
+              : "Login successful!"),
+        );
 
         setTimeout(() => {
-          navigate("/dashboard");
+          navigate(
+            isContentCreator ? "/content-creator-dashboard" : "/dashboard",
+          );
         }, 1500);
       } else {
         setErrorMsg(data.message || "Login failed. Please try again.");

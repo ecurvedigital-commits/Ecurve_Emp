@@ -1,10 +1,7 @@
 import api from "../Interceptor/axios";
 
-export const loginContentCreator = async ({ email, password }) => {
-  const response = await api.post("/content-creators/login", {
-    email,
-    password,
-  });
+export const getContentCreatorProfile = async () => {
+  const response = await api.get("/content-creators/profile");
   return response.data;
 };
 

@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { AlertCircle, ArrowRight, Eye, EyeOff, Lock, Mail } from "lucide-react";
-import { loginContentCreator } from "../service/api/contentCreator";
+import { loginEmployee } from "../service/api/auth";
 import logo from "../assets/logo.png";
 
 const ContentCreatorLogin = () => {
@@ -18,7 +18,7 @@ const ContentCreatorLogin = () => {
     setLoading(true);
 
     try {
-      const response = await loginContentCreator({ email, password });
+      const response = await loginEmployee({ email, password });
       if (
         !response?.success ||
         !response?.token ||
