@@ -1,25 +1,14 @@
 import api from "../Interceptor/axios";
 
-export const uploadDailyTask = async ({
-  projectName,
-  title,
+export const submitAssignedTaskUpdate = async ({
+  taskId,
   description,
   image,
-  category = "Other",
-  priority = "Medium",
-  dueDate,
 }) => {
   const formData = new FormData();
 
-  formData.append("projectName", projectName);
-  formData.append("title", title);
+  formData.append("taskId", taskId);
   formData.append("description", description);
-  formData.append("category", category);
-  formData.append("priority", priority);
-
-  if (dueDate) {
-    formData.append("dueDate", dueDate);
-  }
 
   if (image) {
     formData.append("image", image);
@@ -34,9 +23,15 @@ export const uploadDailyTask = async ({
   return response.data;
 };
 
-export const getDailyTasks = async (date) => {
-  const params = date ? { date } : {};
-  const response = await api.get("/employee/tasks", { params });
+export const getAssignedTasks = async () => {
+  const response = await api.get("/employee/tasks");
+  return response.data;
+};
+
+export const getEmployeeTaskSubmissions = async (date) => {
+  const response = await api.get("/employee/task-submissions", {
+    params: date ? { date } : {},
+  });
   return response.data;
 };
 

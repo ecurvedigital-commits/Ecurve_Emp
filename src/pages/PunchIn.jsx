@@ -104,6 +104,7 @@ const PunchIn = () => {
 
   const handleLogout = () => {
     localStorage.removeItem("token");
+    localStorage.removeItem("accountType");
     localStorage.removeItem("employee");
     navigate("/login");
   };

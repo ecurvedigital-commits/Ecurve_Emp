@@ -29,10 +29,17 @@ api.interceptors.response.use(
   },
   (error) => {
     if (error.response && error.response.status === 401) {
+      const accountType = localStorage.getItem("accountType") || "employee";
       localStorage.removeItem("token");
       localStorage.removeItem("punchInTime");
       localStorage.removeItem("punchInTimestamp");
-      window.location.href = "/login";
+      const loginPath =
+        accountType === "trainer"
+          ? "trainer-login"
+          : accountType === "content_creator"
+            ? "content-creator-login"
+            : "login";
+      window.location.href = `${import.meta.env.BASE_URL}${loginPath}`;
     }
     return Promise.reject(error);
   },

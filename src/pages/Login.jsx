@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import {
   Mail,
   Lock,
@@ -33,11 +33,12 @@ const Login = () => {
 
       if (data.success && data.token) {
         localStorage.setItem("token", data.token);
+        localStorage.setItem("accountType", "employee");
         localStorage.setItem("employee", JSON.stringify(data.employee));
         setSuccessToast(data.message || "Login successful!");
 
         setTimeout(() => {
-          navigate("/punch-in");
+          navigate("/dashboard");
         }, 1500);
       } else {
         setErrorMsg(data.message || "Login failed. Please try again.");
@@ -171,6 +172,25 @@ const Login = () => {
             )}
           </button>
         </form>
+
+        <p className="mt-6 text-center text-xs text-slate-500">
+          Trainer?{" "}
+          <Link
+            to="/trainer-login"
+            className="font-semibold text-sky-600 hover:text-sky-700"
+          >
+            Sign in here
+          </Link>
+        </p>
+        <p className="mt-2 text-center text-xs text-slate-500">
+          Content creator?{" "}
+          <Link
+            to="/content-creator-login"
+            className="font-semibold text-sky-600 hover:text-sky-700"
+          >
+            Sign in here
+          </Link>
+        </p>
 
         <p className="text-center text-xs text-slate-400 mt-8">
           &copy; {new Date().getFullYear()} Ecurve Private Limited. All rights
