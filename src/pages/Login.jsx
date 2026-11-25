@@ -53,7 +53,7 @@ const Login = () => {
 
         setTimeout(() => {
           navigate(
-            isContentCreator ? "/content-creator-dashboard" : "/dashboard",
+            isContentCreator ? "/content-creator-dashboard" : "/punch-in",
           );
         }, 1500);
       } else {

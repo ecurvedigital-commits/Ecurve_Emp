@@ -13,7 +13,10 @@ import {
   Camera,
   X,
 } from "lucide-react";
-import { punchInEmployee } from "../service/api/attendance";
+import {
+  getTodayAttendance,
+  punchInEmployee,
+} from "../service/api/attendance";
 import logo from "../assets/logo.png";
 
 const PunchIn = () => {
@@ -32,6 +35,29 @@ const PunchIn = () => {
     }, 1000);
     return () => clearInterval(timer);
   }, []);
+
+  useEffect(() => {
+    const checkTodayAttendance = async () => {
+      try {
+        const res = await getTodayAttendance();
+        const data = res?.data;
+        const isAlreadyPunchedIn =
+          res?.success &&
+          data &&
+          (data.status === "punched-in" ||
+            data.status === "active" ||
+            Boolean(data.punchInTime));
+
+        if (isAlreadyPunchedIn) {
+          navigate("/dashboard", { replace: true });
+        }
+      } catch (err) {
+        // If today's attendance cannot be checked, allow the user to try punch-in.
+      }
+    };
+
+    checkTodayAttendance();
+  }, [navigate]);
 
   // Safed (White) image banane ka function (Fallback for broken camera)
   const createWhiteImage = () => {
@@ -93,10 +119,24 @@ const PunchIn = () => {
       }, 1500);
     } catch (err) {
       console.error("Punch In Error:", err);
-      setErrorMsg(
-        err.response?.data?.message || "Punch in failed. Please try again.",
-      );
+      const message =
+        err.response?.data?.message || "Punch in failed. Please try again.";
+      const normalizedMessage = message.toLowerCase();
+      const isAlreadyPunchedIn =
+        normalizedMessage.includes("already punched in") ||
+        normalizedMessage.includes("already punched") ||
+        normalizedMessage.includes("active punch");
+
+      setErrorMsg(message);
       setShowCamera(false);
+
+      if (isAlreadyPunchedIn) {
+        setSuccessToast("You are already punched in.");
+        setErrorMsg("");
+        setTimeout(() => {
+          navigate("/dashboard", { replace: true });
+        }, 1000);
+      }
     } finally {
       setLoading(false);
     }
