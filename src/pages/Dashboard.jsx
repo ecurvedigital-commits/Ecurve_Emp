@@ -1099,7 +1099,9 @@ const Dashboard = () => {
 
       if (
         errorMsg.toLowerCase().includes("no active punch-in") ||
-        errorMsg.toLowerCase().includes("no active punch")
+        errorMsg.toLowerCase().includes("no active punch") ||
+        errorMsg.toLowerCase().includes("already punched out") ||
+        errorMsg.toLowerCase().includes("already logged out")
       ) {
         setShowLogoutOption(true);
       }

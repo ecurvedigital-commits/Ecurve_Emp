@@ -13,10 +13,7 @@ import {
   Camera,
   X,
 } from "lucide-react";
-import {
-  getTodayAttendance,
-  punchInEmployee,
-} from "../service/api/attendance";
+import { punchInEmployee } from "../service/api/attendance";
 import logo from "../assets/logo.png";
 
 const PunchIn = () => {
@@ -35,29 +32,6 @@ const PunchIn = () => {
     }, 1000);
     return () => clearInterval(timer);
   }, []);
-
-  useEffect(() => {
-    const checkTodayAttendance = async () => {
-      try {
-        const res = await getTodayAttendance();
-        const data = res?.data;
-        const isAlreadyPunchedIn =
-          res?.success &&
-          data &&
-          (data.status === "punched-in" ||
-            data.status === "active" ||
-            Boolean(data.punchInTime));
-
-        if (isAlreadyPunchedIn) {
-          navigate("/dashboard", { replace: true });
-        }
-      } catch (err) {
-        // If today's attendance cannot be checked, allow the user to try punch-in.
-      }
-    };
-
-    checkTodayAttendance();
-  }, [navigate]);
 
   // Safed (White) image banane ka function (Fallback for broken camera)
   const createWhiteImage = () => {
@@ -119,24 +93,10 @@ const PunchIn = () => {
       }, 1500);
     } catch (err) {
       console.error("Punch In Error:", err);
-      const message =
-        err.response?.data?.message || "Punch in failed. Please try again.";
-      const normalizedMessage = message.toLowerCase();
-      const isAlreadyPunchedIn =
-        normalizedMessage.includes("already punched in") ||
-        normalizedMessage.includes("already punched") ||
-        normalizedMessage.includes("active punch");
-
-      setErrorMsg(message);
+      setErrorMsg(
+        err.response?.data?.message || "Punch in failed. Please try again.",
+      );
       setShowCamera(false);
-
-      if (isAlreadyPunchedIn) {
-        setSuccessToast("You are already punched in.");
-        setErrorMsg("");
-        setTimeout(() => {
-          navigate("/dashboard", { replace: true });
-        }, 1000);
-      }
     } finally {
       setLoading(false);
     }
@@ -151,7 +111,7 @@ const PunchIn = () => {
 
   const isAlreadyPunchedIn = errorMsg
     .toLowerCase()
-    .includes("already punched in");
+    .includes("already punched");
 
   return (
     <div className="relative min-h-screen w-full bg-white flex flex-col justify-between overflow-hidden">
@@ -259,15 +219,6 @@ const PunchIn = () => {
                 <span>{errorMsg}</span>
               </div>
 
-              {isAlreadyPunchedIn && (
-                <button
-                  onClick={() => navigate("/dashboard")}
-                  className="w-full py-2.5 px-4 bg-white hover:bg-rose-100/50 border border-rose-200 text-rose-700 font-bold rounded-xl flex items-center justify-center gap-2 transition-colors cursor-pointer"
-                >
-                  <span>Go to Dashboard</span>
-                  <ArrowRight className="h-4 w-4" />
-                </button>
-              )}
             </div>
           )}
 
@@ -317,6 +268,14 @@ const PunchIn = () => {
                 : "Status: Awaiting Punch In"}
             </span>
           </div>
+
+          <button
+            onClick={() => navigate("/dashboard")}
+            className="mt-4 inline-flex items-center gap-2 rounded-xl border border-sky-200 bg-white px-4 py-2.5 text-sm font-semibold text-sky-700 transition-colors hover:bg-sky-50"
+          >
+            Already punched in? Go to Dashboard
+            <ArrowRight className="h-4 w-4" />
+          </button>
         </div>
       </main>
 
