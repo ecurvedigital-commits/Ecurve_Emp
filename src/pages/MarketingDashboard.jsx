@@ -8,6 +8,7 @@ import {
   Camera,
   CheckCircle2,
   Clock3,
+  CreditCard,
   FileUp,
   LayoutDashboard,
   Loader2,
@@ -30,6 +31,7 @@ import {
   getMarketingAttendance,
   getMarketingAttendanceToday,
   getMarketingDashboard,
+  getMarketingSalary,
   submitMarketingActivity,
 } from "../service/api/marketing";
 
@@ -95,6 +97,81 @@ const formatDate = (value) => {
         month: "short",
         year: "numeric",
       });
+};
+
+const formatDateTime = (value) => {
+  if (!value) return "—";
+  const date = new Date(value);
+  return Number.isNaN(date.getTime())
+    ? "—"
+    : new Intl.DateTimeFormat("en-IN", {
+        timeZone: "Asia/Kolkata",
+        day: "numeric",
+        month: "short",
+        year: "numeric",
+        hour: "2-digit",
+        minute: "2-digit",
+      }).format(date);
+};
+
+const formatAttendanceTime = (value) => {
+  if (!value) return "Not recorded";
+  const text = String(value);
+  if (/^\d{1,2}:\d{2}(:\d{2})?(\s?[AP]M)?$/i.test(text.trim())) {
+    return text;
+  }
+  const date = new Date(value);
+  return Number.isNaN(date.getTime())
+    ? text
+    : new Intl.DateTimeFormat("en-IN", {
+        timeZone: "Asia/Kolkata",
+        hour: "2-digit",
+        minute: "2-digit",
+        hour12: true,
+      }).format(date);
+};
+
+const formatSalaryAmount = (formattedAmount, amount) => {
+  if (typeof formattedAmount === "string" && formattedAmount.trim()) {
+    return formattedAmount;
+  }
+  const numericAmount = Number(amount);
+  return Number.isFinite(numericAmount)
+    ? `₹ ${numericAmount.toLocaleString("en-IN")}`
+    : "—";
+};
+
+const getAttendanceMetric = (
+  summary,
+  records,
+  summaryKeys,
+  matchesRecord,
+  emptyValue = 0,
+) => {
+  for (const key of summaryKeys) {
+    const value = summary?.[key];
+    if (value === null || value === undefined || value === "") continue;
+    const number = Number(value);
+    if (Number.isFinite(number)) return number;
+  }
+  if (!Array.isArray(records)) return null;
+
+  const matchingRecords = records
+    .map((record, index) => ({ record, index }))
+    .filter(({ record }) => matchesRecord(record));
+  if (!matchingRecords.length) return emptyValue;
+
+  return new Set(
+    matchingRecords.map(({ record, index }) =>
+      String(
+        record?.date ??
+          record?.attendanceDate ??
+          record?._id ??
+          record?.id ??
+          index,
+      ),
+    ),
+  ).size;
 };
 
 const getStoredEmployee = () => {
@@ -234,6 +311,10 @@ const MarketingDashboard = () => {
   const [attendanceReportLoading, setAttendanceReportLoading] =
     useState(false);
   const [attendanceReportError, setAttendanceReportError] = useState("");
+  const [salaryDetails, setSalaryDetails] = useState(null);
+  const [salaryExists, setSalaryExists] = useState(null);
+  const [salaryLoading, setSalaryLoading] = useState(false);
+  const [salaryError, setSalaryError] = useState("");
 
   const loadDashboard = useCallback(async () => {
     setLoading(true);
@@ -270,6 +351,41 @@ const MarketingDashboard = () => {
       setAttendanceLoading(false);
     }
   }, []);
+
+  const loadSalary = useCallback(async () => {
+    setSalaryLoading(true);
+    setSalaryError("");
+    try {
+      const response = await getMarketingSalary();
+      if (response?.success === false) {
+        throw new Error(response.message || "Unable to load salary details.");
+      }
+      if (typeof response?.hasSalary !== "boolean") {
+        throw new Error("Unexpected salary response.");
+      }
+      if (response.hasSalary && (!response.data || typeof response.data !== "object")) {
+        throw new Error("Salary details are missing from the response.");
+      }
+      setSalaryExists(response.hasSalary);
+      setSalaryDetails(response.hasSalary ? response.data : null);
+    } catch (error) {
+      setSalaryError(
+        error.response?.data?.message ||
+          error.message ||
+          "Unable to load salary details.",
+      );
+    } finally {
+      setSalaryLoading(false);
+    }
+  }, []);
+
+  const handlePanelChange = (panel) => {
+    setActivePanel(panel);
+    if (panel === "hrms") {
+      loadSalary();
+      loadAttendanceReport();
+    }
+  };
 
   useEffect(() => {
     let active = true;
@@ -331,7 +447,17 @@ const MarketingDashboard = () => {
     [dashboard],
   );
   const activeTargets = useMemo(
-    () => (Array.isArray(dashboard?.targets) ? dashboard.targets : []),
+    () =>
+      (Array.isArray(dashboard?.targets) ? dashboard.targets : []).filter(
+        (target) => {
+          const period = String(
+            target?.periodType || target?.period || target?.frequency || "",
+          )
+            .trim()
+            .toLowerCase();
+          return period !== "daily" && period !== "day";
+        },
+      ),
     [dashboard],
   );
   const recentSubmissions = useMemo(
@@ -360,6 +486,59 @@ const MarketingDashboard = () => {
     attendanceStatus === "punched-in" ||
     (Boolean(todayAttendance?.punchInTime) &&
       !todayAttendance?.punchOutTime);
+  const attendanceSummary = attendanceReport?.summary;
+  const presentDays = getAttendanceMetric(
+    attendanceSummary,
+    attendanceRecords,
+    ["presentDays", "totalPresentDays", "punchInDays", "attendanceDays"],
+    (record) => {
+      const status = String(
+        record?.status || record?.attendanceStatus || "",
+      ).toLowerCase();
+      const type = String(record?.recordType || record?.type || "").toLowerCase();
+      return (
+        status.includes("present") ||
+        status.includes("punch") ||
+        (type.includes("attendance") &&
+          Boolean(record?.punchInTime || record?.punchIn || record?.time))
+      );
+    },
+  );
+  const absentDays = getAttendanceMetric(
+    attendanceSummary,
+    attendanceRecords,
+    ["absentDays", "totalAbsentDays", "absentCount"],
+    (record) => {
+      const status = String(
+        record?.status || record?.attendanceStatus || "",
+      ).toLowerCase();
+      const type = String(record?.recordType || record?.type || "").toLowerCase();
+      return status.includes("absent") || type.includes("absent");
+    },
+    null,
+  );
+  const approvedLeaveDays = getAttendanceMetric(
+    attendanceSummary,
+    attendanceRecords,
+    ["approvedLeaveDays"],
+    (record) => {
+      const status = String(record?.status || "").toLowerCase();
+      const type = String(record?.recordType || record?.type || "").toLowerCase();
+      return type.includes("leave") || status.includes("leave");
+    },
+  );
+  const workingDays = getAttendanceMetric(
+    attendanceSummary,
+    attendanceRecords,
+    ["workingDays", "totalWorkingDays", "workingDaysInPeriod"],
+    () => false,
+    null,
+  );
+  const totalAbsentDays =
+    absentDays ??
+    (workingDays !== null && presentDays !== null
+      ? Math.max(0, workingDays - presentDays - approvedLeaveDays)
+      : null);
 
   const handleLogout = () => {
     localStorage.removeItem("token");
@@ -491,14 +670,20 @@ const MarketingDashboard = () => {
 
   const renderTargets = (targets, emptyMessage) =>
     targets.length ? (
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+      <div
+        className="grid gap-3"
+        style={{
+          gridTemplateColumns:
+            "repeat(auto-fit, minmax(min(100%, 20rem), 1fr))",
+        }}
+      >
         {targets.map((target, index) => {
           const targetIdValue = getTargetId(target);
           const goal = getTargetGoal(target);
           return (
             <article
               key={targetIdValue || `${getTargetName(target)}-${index}`}
-              className="rounded-2xl border border-slate-200 bg-white p-4"
+              className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm transition-all hover:-translate-y-0.5 hover:border-emerald-200 hover:shadow-md"
             >
               <div className="flex items-start justify-between gap-3">
                 <div className="flex min-w-0 items-center gap-3">
@@ -715,7 +900,7 @@ const MarketingDashboard = () => {
           <button
             key={id}
             type="button"
-            onClick={() => setActivePanel(id)}
+            onClick={() => handlePanelChange(id)}
             aria-current={activePanel === id ? "page" : undefined}
             className={`mb-1 flex w-full items-center gap-3 rounded-xl px-3.5 py-3 text-left text-sm font-semibold transition ${
               activePanel === id
@@ -737,7 +922,7 @@ const MarketingDashboard = () => {
           <button
             key={id}
             type="button"
-            onClick={() => setActivePanel(id)}
+            onClick={() => handlePanelChange(id)}
             aria-current={activePanel === id ? "page" : undefined}
             className={`flex items-center gap-2 rounded-xl px-4 py-2 text-sm font-semibold ${
               activePanel === id
@@ -1277,7 +1462,7 @@ const MarketingDashboard = () => {
                   HRMS
                 </h1>
                 <p className="mt-1 text-sm text-slate-500">
-                  Your personal attendance, punch records, and approved leave.
+                  Your attendance, salary, punch records, and approved leave.
                 </p>
               </div>
               <div className="flex flex-wrap items-center gap-2">
@@ -1346,6 +1531,191 @@ const MarketingDashboard = () => {
               </div>
             </div>
 
+            <article className="overflow-hidden rounded-3xl border border-emerald-100 bg-white shadow-sm">
+              <div className="flex flex-col gap-4 border-b border-emerald-100 bg-gradient-to-r from-emerald-50 via-white to-teal-50 p-5 sm:flex-row sm:items-center sm:justify-between sm:px-6">
+                <div className="flex items-center gap-3">
+                  <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-emerald-100 text-emerald-700">
+                    <CreditCard className="h-5 w-5" />
+                  </span>
+                  <div>
+                    <h2 className="font-bold text-slate-900">
+                      Salary details
+                    </h2>
+                    <p className="mt-1 text-xs text-slate-500">
+                      Latest salary saved by your administrator
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={loadSalary}
+                  disabled={salaryLoading}
+                  className="inline-flex items-center justify-center gap-2 rounded-xl border border-emerald-200 bg-white px-3.5 py-2 text-xs font-semibold text-emerald-700 transition hover:bg-emerald-50 disabled:cursor-not-allowed disabled:opacity-60"
+                >
+                  <RefreshCw
+                    className={`h-3.5 w-3.5 ${salaryLoading ? "animate-spin" : ""}`}
+                  />
+                  Refresh salary
+                </button>
+              </div>
+
+              <div className="p-5 sm:p-6">
+                {salaryLoading ? (
+                  <div className="flex min-h-28 items-center justify-center gap-2 text-sm text-slate-500">
+                    <Loader2 className="h-4 w-4 animate-spin text-emerald-600" />
+                    Fetching latest salary...
+                  </div>
+                ) : salaryError ? (
+                  <div
+                    role="alert"
+                    className="rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-700"
+                  >
+                    {salaryError}
+                  </div>
+                ) : salaryExists ? (
+                  <>
+                    <div className="grid gap-3 sm:grid-cols-3">
+                      <div className="rounded-2xl bg-gradient-to-br from-emerald-700 to-teal-700 p-4 text-white shadow-sm shadow-emerald-700/15">
+                        <p className="text-xs font-semibold text-emerald-100">
+                          Monthly salary
+                        </p>
+                        <p className="mt-2 text-3xl font-extrabold tracking-tight">
+                          {formatSalaryAmount(
+                            salaryDetails?.formattedAmount,
+                            salaryDetails?.amount,
+                          )}
+                        </p>
+                      </div>
+                      <div className="rounded-2xl border border-emerald-100 bg-emerald-50/70 p-4">
+                        <p className="text-xs font-semibold text-emerald-700">
+                          In-hand amount
+                        </p>
+                        <p className="mt-2 text-2xl font-extrabold text-emerald-800">
+                          {formatSalaryAmount(
+                            salaryDetails?.formattedInHand,
+                            salaryDetails?.inHand,
+                          )}
+                        </p>
+                      </div>
+                      <div className="rounded-2xl bg-amber-50 p-4">
+                        <p className="text-xs font-semibold text-amber-700">
+                          Total deductions
+                        </p>
+                        <p className="mt-2 text-2xl font-extrabold text-amber-800">
+                          {formatSalaryAmount(
+                            salaryDetails?.formattedDeductions,
+                            salaryDetails?.totalDeductions,
+                          )}
+                        </p>
+                      </div>
+                    </div>
+                    <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-100 px-4 py-3">
+                      <div className="flex flex-wrap gap-x-6 gap-y-2 text-xs text-slate-600">
+                        <span>
+                          EPF:{" "}
+                          <strong className="text-slate-800">
+                            {formatSalaryAmount(null, salaryDetails?.epf)}
+                          </strong>
+                        </span>
+                        <span>
+                          Tax:{" "}
+                          <strong className="text-slate-800">
+                            {formatSalaryAmount(null, salaryDetails?.tax)}
+                          </strong>
+                        </span>
+                      </div>
+                      <p className="text-[11px] text-slate-400">
+                        Updated {formatDateTime(salaryDetails?.updatedAt)}
+                      </p>
+                    </div>
+                  </>
+                ) : salaryExists === false ? (
+                  <p className="rounded-xl border border-dashed border-slate-200 px-4 py-8 text-center text-sm text-slate-500">
+                    No salary has been assigned yet. Check again after your
+                    administrator updates it.
+                  </p>
+                ) : (
+                  <p className="rounded-xl border border-dashed border-slate-200 px-4 py-8 text-center text-sm text-slate-500">
+                    Salary details have not been loaded yet.
+                  </p>
+                )}
+              </div>
+            </article>
+
+            <article className="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <p className="text-xs font-bold uppercase tracking-[0.16em] text-sky-700">
+                    Today&apos;s attendance
+                  </p>
+                  <h2 className="mt-1 text-lg font-bold text-slate-900">
+                    Punch-in &amp; punch-out times
+                  </h2>
+                </div>
+                <div className="flex items-center gap-2">
+                  <span
+                    className={`rounded-full px-3 py-1 text-xs font-semibold capitalize ${
+                      isPunchedIn
+                        ? "bg-emerald-50 text-emerald-700"
+                        : "bg-slate-100 text-slate-600"
+                    }`}
+                  >
+                    {attendanceStatus.replace(/-/g, " ") || "No record"}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={refreshAttendance}
+                    disabled={attendanceLoading}
+                    aria-label="Refresh today's punch times"
+                    className="rounded-lg border border-slate-200 p-2 text-slate-500 transition hover:bg-slate-50 disabled:opacity-50"
+                  >
+                    <RefreshCw
+                      className={`h-4 w-4 ${attendanceLoading ? "animate-spin" : ""}`}
+                    />
+                  </button>
+                </div>
+              </div>
+              <div className="mt-4 grid gap-3 sm:grid-cols-2">
+                <div className="flex items-center gap-3 rounded-2xl bg-emerald-50/70 p-4">
+                  <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-white text-emerald-700">
+                    <Clock3 className="h-5 w-5" />
+                  </span>
+                  <div>
+                    <p className="text-xs font-semibold text-emerald-700">
+                      Punch in
+                    </p>
+                    <p className="mt-1 text-lg font-bold tabular-nums text-slate-900">
+                      {attendanceLoading
+                        ? "Loading..."
+                        : formatAttendanceTime(
+                            todayAttendance?.time ||
+                              todayAttendance?.punchInTime ||
+                              todayAttendance?.punchIn,
+                          )}
+                    </p>
+                  </div>
+                </div>
+                <div className="flex items-center gap-3 rounded-2xl bg-rose-50/70 p-4">
+                  <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-white text-rose-600">
+                    <LogOut className="h-5 w-5" />
+                  </span>
+                  <div>
+                    <p className="text-xs font-semibold text-rose-700">
+                      Punch out
+                    </p>
+                    <p className="mt-1 text-lg font-bold tabular-nums text-slate-900">
+                      {attendanceLoading
+                        ? "Loading..."
+                        : formatAttendanceTime(
+                            todayAttendance?.punchOutTime ||
+                              todayAttendance?.punchOut,
+                          )}
+                    </p>
+                  </div>
+                </div>
+              </div>
+            </article>
+
             {attendanceReportError && (
               <p
                 role="alert"
@@ -1361,29 +1731,53 @@ const MarketingDashboard = () => {
               </div>
             ) : attendanceReport ? (
               <>
-                <div className="grid gap-3 sm:grid-cols-3">
+                <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
                   {[
                     {
-                      label: "Punch-in days",
-                      value: attendanceReport.summary?.punchInDays ?? 0,
+                      label: "Total present",
+                      value: presentDays ?? "—",
+                      icon: CheckCircle2,
+                      tone: "text-emerald-700 bg-emerald-50",
                     },
                     {
-                      label: "Punch-out days",
-                      value: attendanceReport.summary?.punchOutDays ?? 0,
+                      label: "Total absent",
+                      value: totalAbsentDays ?? "—",
+                      icon: XCircle,
+                      tone: "text-rose-700 bg-rose-50",
                     },
                     {
                       label: "Approved leave days",
-                      value: attendanceReport.summary?.approvedLeaveDays ?? 0,
+                      value: approvedLeaveDays ?? "—",
+                      icon: CalendarDays,
+                      tone: "text-violet-700 bg-violet-50",
+                    },
+                    {
+                      label: "Total deductions",
+                      value: salaryExists
+                        ? formatSalaryAmount(
+                            salaryDetails?.formattedDeductions,
+                            salaryDetails?.totalDeductions,
+                          )
+                        : "—",
+                      icon: CreditCard,
+                      tone: "text-amber-700 bg-amber-50",
                     },
                   ].map((item) => (
                     <article
                       key={item.label}
                       className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm"
                     >
-                      <p className="text-xs font-semibold text-slate-500">
-                        {item.label}
-                      </p>
-                      <p className="mt-1 text-2xl font-extrabold text-slate-900">
+                      <div className="flex items-center justify-between gap-3">
+                        <p className="text-xs font-semibold text-slate-500">
+                          {item.label}
+                        </p>
+                        <span
+                          className={`flex h-9 w-9 items-center justify-center rounded-xl ${item.tone}`}
+                        >
+                          <item.icon className="h-4 w-4" />
+                        </span>
+                      </div>
+                      <p className="mt-2 text-2xl font-extrabold text-slate-900">
                         {item.value}
                       </p>
                     </article>

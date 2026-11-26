@@ -8,11 +8,16 @@ import ContentCreatorLogin from "./pages/ContentCreatorLogin";
 import ContentCreatorDashboard from "./pages/ContentCreatorDashboard";
 import MarketingLogin from "./pages/MarketingLogin";
 import MarketingDashboard from "./pages/MarketingDashboard";
+import MeetingCoordinatorLogin from "./pages/MeetingCoordinatorLogin";
+import MeetingCoordinatorDashboard from "./pages/MeetingCoordinatorDashboard";
 
 const getDashboardPath = (accountType) => {
   if (accountType === "trainer") return "/trainer-dashboard";
   if (accountType === "content_creator") return "/content-creator-dashboard";
   if (accountType === "marketing_employee") return "/marketing-dashboard";
+  if (accountType === "meeting_coordinator") {
+    return "/meeting-coordinator-dashboard";
+  }
   return "/dashboard";
 };
 
@@ -23,7 +28,9 @@ const getLoginPath = (accountType) =>
       ? "/content-creator-login"
       : accountType === "marketing_employee"
         ? "/marketing-login"
-        : "/login";
+        : accountType === "meeting_coordinator"
+          ? "/meeting-coordinator-login"
+          : "/login";
 
 const ProtectedRoute = ({ children, accountType = "employee" }) => {
   const token = localStorage.getItem("token");
@@ -94,6 +101,15 @@ function App() {
         />
 
         <Route
+          path="/meeting-coordinator-login"
+          element={
+            <PublicRoute>
+              <MeetingCoordinatorLogin />
+            </PublicRoute>
+          }
+        />
+
+        <Route
           path="/content-creator-dashboard"
           element={
             <ProtectedRoute accountType="content_creator">
@@ -107,6 +123,15 @@ function App() {
           element={
             <ProtectedRoute accountType="marketing_employee">
               <MarketingDashboard />
+            </ProtectedRoute>
+          }
+        />
+
+        <Route
+          path="/meeting-coordinator-dashboard"
+          element={
+            <ProtectedRoute accountType="meeting_coordinator">
+              <MeetingCoordinatorDashboard />
             </ProtectedRoute>
           }
         />

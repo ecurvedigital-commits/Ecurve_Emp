@@ -17,6 +17,11 @@ export const getMarketingAttendanceToday = async () => {
   return response.data;
 };
 
+export const getMarketingSalary = async () => {
+  const response = await api.get("/marketing/salary");
+  return response.data;
+};
+
 export const getMarketingAttendance = async ({
   view,
   month,

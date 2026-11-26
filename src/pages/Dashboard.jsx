@@ -81,6 +81,15 @@ const formatIndiaDateTime = (value) => {
       }).format(date);
 };
 
+const formatIndiaClock = (value) =>
+  new Intl.DateTimeFormat("en-IN", {
+    timeZone: "Asia/Kolkata",
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+    hour12: true,
+  }).format(value);
+
 const getMonthInputValue = () => {
   const now = new Date();
   return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
@@ -575,6 +584,7 @@ const Dashboard = () => {
   const [submissionStatusFilter, setSubmissionStatusFilter] = useState("all");
   const [punchInTime, setPunchInTime] = useState("");
   const [workSeconds, setWorkSeconds] = useState(0);
+  const [currentTime, setCurrentTime] = useState(() => new Date());
   const [employee, setEmployee] = useState(null);
   const [todayAttendance, setTodayAttendance] = useState(null);
 
@@ -909,6 +919,7 @@ const Dashboard = () => {
 
     const interval = setInterval(() => {
       setWorkSeconds((prev) => prev + 1);
+      setCurrentTime(new Date());
     }, 1000);
 
     return () => clearInterval(interval);
@@ -1347,6 +1358,41 @@ const Dashboard = () => {
     : "20 Sep 2026";
   const reportLeaveQuota =
     yearlyReport?.leaveQuota || monthlyReport?.leaveQuota;
+  const indiaDateParts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Kolkata",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(currentTime);
+  const indiaYear = Number(
+    indiaDateParts.find((part) => part.type === "year")?.value,
+  );
+  const indiaMonth = Number(
+    indiaDateParts.find((part) => part.type === "month")?.value,
+  );
+  const indiaDay = Number(
+    indiaDateParts.find((part) => part.type === "day")?.value,
+  );
+  const calendarFirstWeekday = new Date(indiaYear, indiaMonth - 1, 1).getDay();
+  const calendarDaysInMonth = new Date(indiaYear, indiaMonth, 0).getDate();
+  const calendarCellCount =
+    Math.ceil((calendarFirstWeekday + calendarDaysInMonth) / 7) * 7;
+  const calendarCells = Array.from({ length: calendarCellCount }, (_, index) => {
+    const day = index - calendarFirstWeekday + 1;
+    return day > 0 && day <= calendarDaysInMonth ? day : null;
+  });
+  const calendarMonthLabel = new Intl.DateTimeFormat("en-IN", {
+    timeZone: "Asia/Kolkata",
+    month: "long",
+    year: "numeric",
+  }).format(currentTime);
+  const fullIndiaDate = new Intl.DateTimeFormat("en-IN", {
+    timeZone: "Asia/Kolkata",
+    weekday: "long",
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+  }).format(currentTime);
 
   return (
     <div className="min-h-screen w-full bg-slate-50/50 flex flex-col overflow-x-hidden relative text-slate-800 antialiased">
@@ -1590,7 +1636,18 @@ const Dashboard = () => {
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+              <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+                <div className="col-span-2 rounded-2xl border border-white/80 bg-white px-4 py-2.5 shadow-sm sm:col-span-1">
+                  <span className="block text-[11px] font-semibold text-slate-400">
+                    India time
+                  </span>
+                  <span
+                    className="mt-0.5 block font-mono text-lg font-extrabold tabular-nums text-sky-700"
+                    aria-label={`Current India time ${formatIndiaClock(currentTime)}`}
+                  >
+                    {formatIndiaClock(currentTime)}
+                  </span>
+                </div>
                 <div className="bg-white border border-emerald-100 rounded-2xl px-4 py-2.5 shadow-sm">
                   <span className="text-[11px] font-semibold text-slate-400 block">
                     Today's Punch In
@@ -1609,7 +1666,7 @@ const Dashboard = () => {
                   </span>
                 </div>
 
-                <div className="col-span-2 sm:col-span-1 bg-white border border-slate-200/70 rounded-2xl px-4 py-2.5 shadow-sm flex flex-col justify-center">
+                <div className="bg-white border border-slate-200/70 rounded-2xl px-4 py-2.5 shadow-sm flex flex-col justify-center">
                   <span className="text-[11px] font-semibold text-slate-400 block">
                     Current Status
                   </span>
@@ -1872,6 +1929,123 @@ const Dashboard = () => {
                         </p>
                       </div>
                     )}
+                  </div>
+                </section>
+              </div>
+
+              <div className="grid grid-cols-1 gap-6 xl:grid-cols-12">
+                <section className="dashboard-enter rounded-3xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6 xl:col-span-5">
+                  <div className="flex items-start justify-between gap-3">
+                    <div>
+                      <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-sky-600">
+                        Your calendar
+                      </p>
+                      <h3 className="mt-1 text-lg font-bold text-slate-900">
+                        {calendarMonthLabel}
+                      </h3>
+                    </div>
+                    <span className="flex h-10 w-10 items-center justify-center rounded-2xl bg-sky-50 text-sky-600">
+                      <Calendar className="h-5 w-5" />
+                    </span>
+                  </div>
+                  <p className="mt-1 text-xs text-slate-500">{fullIndiaDate}</p>
+                  <div className="mt-4 grid grid-cols-7 gap-1 text-center">
+                    {["S", "M", "T", "W", "T", "F", "S"].map(
+                      (weekday, index) => (
+                        <span
+                          key={`${weekday}-${index}`}
+                          className="py-1 text-[10px] font-bold uppercase text-slate-400"
+                        >
+                          {weekday}
+                        </span>
+                      ),
+                    )}
+                    {calendarCells.map((day, index) =>
+                      day ? (
+                        <span
+                          key={day}
+                          aria-current={day === indiaDay ? "date" : undefined}
+                          className={`mx-auto flex h-8 w-8 items-center justify-center rounded-xl text-xs font-semibold ${
+                            day === indiaDay
+                              ? "bg-sky-600 text-white shadow-sm shadow-sky-600/25"
+                              : "text-slate-600"
+                          }`}
+                        >
+                          {day}
+                        </span>
+                      ) : (
+                        <span key={`empty-${index}`} aria-hidden="true" />
+                      ),
+                    )}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => handleTabChange("hrms-reports")}
+                    className="mt-4 flex w-full items-center justify-between rounded-xl border border-sky-100 bg-sky-50/70 px-3.5 py-3 text-left text-xs font-bold text-sky-700 transition-colors hover:bg-sky-100"
+                  >
+                    <span>View attendance calendar</span>
+                    <ChevronRight className="h-4 w-4" />
+                  </button>
+                </section>
+
+                <section className="dashboard-enter dashboard-enter-delay-1 rounded-3xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6 xl:col-span-7">
+                  <div>
+                    <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-violet-600">
+                      People & operations
+                    </p>
+                    <h3 className="mt-1 text-lg font-bold text-slate-900">
+                      HRMS quick access
+                    </h3>
+                    <p className="mt-1 text-xs text-slate-500">
+                      Attendance, leave and payroll in one place.
+                    </p>
+                  </div>
+                  <div className="mt-5 grid gap-3 sm:grid-cols-3">
+                    {[
+                      {
+                        id: "hrms-reports",
+                        title: "Attendance",
+                        detail: "Monthly calendar & reports",
+                        icon: Calendar,
+                        color: "bg-sky-50 text-sky-600",
+                      },
+                      {
+                        id: "leave",
+                        title: "Leave",
+                        detail: "Apply and track requests",
+                        icon: CalendarOff,
+                        color: "bg-violet-50 text-violet-600",
+                      },
+                      {
+                        id: "salary",
+                        title: "Salary slips",
+                        detail: "View compensation details",
+                        icon: CreditCard,
+                        color: "bg-emerald-50 text-emerald-600",
+                      },
+                    ].map((item) => {
+                      const Icon = item.icon;
+                      return (
+                        <button
+                          key={item.id}
+                          type="button"
+                          onClick={() => handleTabChange(item.id)}
+                          className="group rounded-2xl border border-slate-100 bg-slate-50/70 p-4 text-left transition-all hover:-translate-y-0.5 hover:border-sky-200 hover:bg-white hover:shadow-md"
+                        >
+                          <span
+                            className={`flex h-10 w-10 items-center justify-center rounded-xl ${item.color}`}
+                          >
+                            <Icon className="h-5 w-5" />
+                          </span>
+                          <span className="mt-3 block text-sm font-bold text-slate-800">
+                            {item.title}
+                          </span>
+                          <span className="mt-1 block text-[11px] text-slate-500">
+                            {item.detail}
+                          </span>
+                        </button>
+                      );
+                    })}
                   </div>
                 </section>
               </div>
