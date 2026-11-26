@@ -10,6 +10,8 @@ import MarketingLogin from "./pages/MarketingLogin";
 import MarketingDashboard from "./pages/MarketingDashboard";
 import MeetingCoordinatorLogin from "./pages/MeetingCoordinatorLogin";
 import MeetingCoordinatorDashboard from "./pages/MeetingCoordinatorDashboard";
+import LeadGeneratorLogin from "./pages/LeadGeneratorLogin";
+import LeadGeneratorDashboard from "./pages/LeadGeneratorDashboard";
 
 const getDashboardPath = (accountType) => {
   if (accountType === "trainer") return "/trainer-dashboard";
@@ -18,6 +20,7 @@ const getDashboardPath = (accountType) => {
   if (accountType === "meeting_coordinator") {
     return "/meeting-coordinator-dashboard";
   }
+  if (accountType === "lead_generator") return "/lead-generator-dashboard";
   return "/dashboard";
 };
 
@@ -30,6 +33,8 @@ const getLoginPath = (accountType) =>
         ? "/marketing-login"
         : accountType === "meeting_coordinator"
           ? "/meeting-coordinator-login"
+          : accountType === "lead_generator"
+            ? "/lead-generator-login"
           : "/login";
 
 const ProtectedRoute = ({ children, accountType = "employee" }) => {
@@ -110,6 +115,15 @@ function App() {
         />
 
         <Route
+          path="/lead-generator-login"
+          element={
+            <PublicRoute>
+              <LeadGeneratorLogin />
+            </PublicRoute>
+          }
+        />
+
+        <Route
           path="/content-creator-dashboard"
           element={
             <ProtectedRoute accountType="content_creator">
@@ -132,6 +146,15 @@ function App() {
           element={
             <ProtectedRoute accountType="meeting_coordinator">
               <MeetingCoordinatorDashboard />
+            </ProtectedRoute>
+          }
+        />
+
+        <Route
+          path="/lead-generator-dashboard"
+          element={
+            <ProtectedRoute accountType="lead_generator">
+              <LeadGeneratorDashboard />
             </ProtectedRoute>
           }
         />

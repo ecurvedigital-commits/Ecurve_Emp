@@ -42,6 +42,8 @@ api.interceptors.response.use(
               ? "marketing-login"
               : accountType === "meeting_coordinator"
                 ? "meeting-coordinator-login"
+                : accountType === "lead_generator"
+                  ? "lead-generator-login"
             : "login";
       window.location.href = `${import.meta.env.BASE_URL}${loginPath}`;
     }

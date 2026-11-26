@@ -225,6 +225,15 @@ const Login = () => {
             Sign in here
           </Link>
         </p>
+        <p className="mt-2 text-center text-xs text-slate-500">
+          Lead Generator?{" "}
+          <Link
+            to="/lead-generator-login"
+            className="font-semibold text-sky-600 hover:text-sky-700"
+          >
+            Sign in here
+          </Link>
+        </p>
 
         <p className="text-center text-xs text-slate-400 mt-8">
           &copy; {new Date().getFullYear()} Ecurve Private Limited. All rights
