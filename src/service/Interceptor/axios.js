@@ -38,6 +38,8 @@ api.interceptors.response.use(
           ? "trainer-login"
           : accountType === "content_creator"
             ? "content-creator-login"
+            : accountType === "marketing_employee"
+              ? "marketing-login"
             : "login";
       window.location.href = `${import.meta.env.BASE_URL}${loginPath}`;
     }

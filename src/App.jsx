@@ -6,10 +6,13 @@ import TrainerLogin from "./pages/TrainerLogin";
 import TrainerDashboard from "./pages/TrainerDashboard";
 import ContentCreatorLogin from "./pages/ContentCreatorLogin";
 import ContentCreatorDashboard from "./pages/ContentCreatorDashboard";
+import MarketingLogin from "./pages/MarketingLogin";
+import MarketingDashboard from "./pages/MarketingDashboard";
 
 const getDashboardPath = (accountType) => {
   if (accountType === "trainer") return "/trainer-dashboard";
   if (accountType === "content_creator") return "/content-creator-dashboard";
+  if (accountType === "marketing_employee") return "/marketing-dashboard";
   return "/dashboard";
 };
 
@@ -18,7 +21,9 @@ const getLoginPath = (accountType) =>
     ? "/trainer-login"
     : accountType === "content_creator"
       ? "/content-creator-login"
-      : "/login";
+      : accountType === "marketing_employee"
+        ? "/marketing-login"
+        : "/login";
 
 const ProtectedRoute = ({ children, accountType = "employee" }) => {
   const token = localStorage.getItem("token");
@@ -80,10 +85,28 @@ function App() {
         />
 
         <Route
+          path="/marketing-login"
+          element={
+            <PublicRoute>
+              <MarketingLogin />
+            </PublicRoute>
+          }
+        />
+
+        <Route
           path="/content-creator-dashboard"
           element={
             <ProtectedRoute accountType="content_creator">
               <ContentCreatorDashboard />
+            </ProtectedRoute>
+          }
+        />
+
+        <Route
+          path="/marketing-dashboard"
+          element={
+            <ProtectedRoute accountType="marketing_employee">
+              <MarketingDashboard />
             </ProtectedRoute>
           }
         />
