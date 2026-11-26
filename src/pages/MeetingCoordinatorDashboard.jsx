@@ -569,7 +569,7 @@ const MeetingCoordinatorDashboard = () => {
               </span>
               <div>
                 <p className="text-xs font-bold uppercase tracking-[0.15em] text-emerald-700">
-                  Per-video pay
+                  Per-meeting pay
                 </p>
                 <p className="mt-0.5 text-xs text-slate-500">
                   Rate set by your administrator
@@ -591,11 +591,11 @@ const MeetingCoordinatorDashboard = () => {
                   )}
                   </span>
                   <span className="text-base font-semibold text-slate-500">
-                    / video
+                    / meeting
                   </span>
                 </p>
                 <p className="mt-3 rounded-xl bg-emerald-50 px-3.5 py-2.5 text-xs font-medium text-emerald-800">
-                  Pay is shown as the full rate per video.
+                  Pay is shown as the full rate per meeting.
                 </p>
               </>
             ) : (
