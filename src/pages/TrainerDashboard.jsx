@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 import logo from "../assets/logo.png";
 import {
+  getTrainerLeadGeneratorLeads,
   getTrainerTaskSubmissions,
   reviewTrainerTaskSubmission,
 } from "../service/api/trainer";
@@ -55,19 +56,47 @@ const parseSubmissions = (response) => {
   return response.submissions;
 };
 
+const parseApprovedLeads = (response) => {
+  const tasks =
+    response?.tasks ||
+    response?.data?.tasks ||
+    response?.data?.data?.tasks;
+  if (
+    response?.success === false ||
+    response?.data?.success === false ||
+    !Array.isArray(tasks)
+  ) {
+    throw new Error(response?.message || "Unexpected approved leads response.");
+  }
+  return tasks;
+};
+
 const getRequestError = (error) =>
   error.response?.data?.message ||
   error.message ||
   "Unable to load employee task submissions.";
 
+const getMeetingStatusLabel = (status) =>
+  status
+    ? String(status)
+        .replace(/_/g, " ")
+        .replace(/\b\w/g, (letter) => letter.toUpperCase())
+    : "Pending";
+
 const TrainerDashboard = () => {
   const navigate = useNavigate();
   const [submissions, setSubmissions] = useState([]);
+  const [approvedLeads, setApprovedLeads] = useState([]);
+  const [approvedLeadsLoading, setApprovedLeadsLoading] = useState(true);
+  const [approvedLeadsError, setApprovedLeadsError] = useState("");
   const [loading, setLoading] = useState(true);
   const [errorMessage, setErrorMessage] = useState("");
   const [reviewCommentById, setReviewCommentById] = useState({});
   const [reviewingSubmissionId, setReviewingSubmissionId] = useState(null);
   const [reviewErrorById, setReviewErrorById] = useState({});
+  const [selectedLeadDate, setSelectedLeadDate] = useState(() =>
+    getLocalDate(new Date()),
+  );
   const [selectedDate, setSelectedDate] = useState(() =>
     getLocalDate(new Date()),
   );
@@ -85,6 +114,26 @@ const TrainerDashboard = () => {
     }
   };
 
+  const loadApprovedLeads = async () => {
+    setApprovedLeadsLoading(true);
+    setApprovedLeadsError("");
+    try {
+      const response = await getTrainerLeadGeneratorLeads({
+        status: "approved",
+      });
+      setApprovedLeads(parseApprovedLeads(response));
+    } catch (error) {
+      setApprovedLeads([]);
+      setApprovedLeadsError(
+        error.response?.data?.message ||
+          error.message ||
+          "Unable to load approved leads.",
+      );
+    } finally {
+      setApprovedLeadsLoading(false);
+    }
+  };
+
   useEffect(() => {
     let mounted = true;
 
@@ -97,6 +146,24 @@ const TrainerDashboard = () => {
       })
       .finally(() => {
         if (mounted) setLoading(false);
+      });
+
+    getTrainerLeadGeneratorLeads({ status: "approved" })
+      .then((response) => {
+        if (mounted) setApprovedLeads(parseApprovedLeads(response));
+      })
+      .catch((error) => {
+        if (mounted) {
+          setApprovedLeads([]);
+          setApprovedLeadsError(
+            error.response?.data?.message ||
+              error.message ||
+              "Unable to load approved leads.",
+          );
+        }
+      })
+      .finally(() => {
+        if (mounted) setApprovedLeadsLoading(false);
       });
 
     return () => {
@@ -150,6 +217,11 @@ const TrainerDashboard = () => {
     if (!submission.submittedAt) return false;
     return getLocalDate(new Date(submission.submittedAt)) === selectedDate;
   });
+  const filteredApprovedLeads = approvedLeads.filter((lead) => {
+    if (!selectedLeadDate) return true;
+    const leadDate = String(lead.taskDate || lead.createdAt || "").slice(0, 10);
+    return leadDate === selectedLeadDate;
+  });
 
   return (
     <div className="relative min-h-screen overflow-x-hidden bg-slate-50/70 text-slate-800 antialiased">
@@ -197,6 +269,172 @@ const TrainerDashboard = () => {
         </div>
 
         <div className="mx-auto w-full max-w-6xl space-y-6 p-4 sm:p-8">
+          <section className="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div>
+                <h2 className="text-lg font-bold text-slate-900">
+                  Approved leads · Meeting Coordinator
+                </h2>
+                <p className="mt-1 text-xs text-slate-500">
+                  Trainer-approved leads and their latest meeting outcomes.
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <label className="flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2">
+                  <Calendar className="h-4 w-4 text-slate-400" />
+                  <input
+                    type="date"
+                    value={selectedLeadDate}
+                    onChange={(event) =>
+                      setSelectedLeadDate(event.target.value)
+                    }
+                    aria-label="Filter approved leads by date"
+                    className="bg-transparent text-xs font-semibold text-slate-700 outline-none"
+                  />
+                </label>
+                <button
+                  type="button"
+                  onClick={() => setSelectedLeadDate("")}
+                  className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-50"
+                >
+                  All dates
+                </button>
+                <button
+                  type="button"
+                  onClick={loadApprovedLeads}
+                  disabled={approvedLeadsLoading}
+                  aria-label="Refresh approved leads"
+                  className="flex h-9 w-9 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 transition-colors hover:bg-slate-50 disabled:opacity-50"
+                >
+                  <RefreshCw
+                    className={`h-4 w-4 ${approvedLeadsLoading ? "animate-spin" : ""}`}
+                  />
+                </button>
+              </div>
+            </div>
+
+            {approvedLeadsError ? (
+              <p
+                role="alert"
+                className="mt-4 rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs text-rose-700"
+              >
+                {approvedLeadsError}
+              </p>
+            ) : approvedLeadsLoading ? (
+              <div className="flex items-center gap-2 py-8 text-xs text-slate-500">
+                <RefreshCw className="h-4 w-4 animate-spin text-sky-500" />
+                Loading approved leads...
+              </div>
+            ) : filteredApprovedLeads.length ? (
+              <div className="mt-4 grid gap-3 md:grid-cols-2">
+                {filteredApprovedLeads.map((lead) => {
+                  const status = String(lead.meetingStatus || "").toLowerCase();
+                  const reviewer = lead.meetingStatusUpdatedBy;
+                  const leadGenerator =
+                    lead.leadGeneratorId || lead.leadGenerator || {};
+                  return (
+                    <article
+                      key={lead._id}
+                      className="rounded-2xl border border-slate-100 bg-slate-50/70 p-4"
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <p className="text-sm font-semibold text-slate-800">
+                          {lead.title || "Approved lead"}
+                        </p>
+                        <span
+                          className={`rounded-full px-2.5 py-1 text-[10px] font-bold uppercase ${
+                            status === "successful"
+                              ? "bg-emerald-100 text-emerald-700"
+                              : status === "rejected"
+                                ? "bg-rose-100 text-rose-700"
+                                : "bg-amber-100 text-amber-700"
+                          }`}
+                        >
+                          {getMeetingStatusLabel(lead.meetingStatus)}
+                        </span>
+                      </div>
+                      <p className="mt-2 text-[11px] font-semibold text-sky-700">
+                        Approved · Assigned to Meeting Coordinator
+                      </p>
+                      <div className="mt-3 grid gap-2 rounded-xl bg-white p-3 sm:grid-cols-2">
+                        <div>
+                          <p className="text-[10px] font-bold uppercase tracking-wide text-slate-400">
+                            Lead generator
+                          </p>
+                          <p className="mt-1 text-xs font-semibold text-slate-800">
+                            {leadGenerator.name || "—"}
+                          </p>
+                          {leadGenerator.email && (
+                            <p className="mt-0.5 break-all text-[11px] text-slate-500">
+                              {leadGenerator.email}
+                            </p>
+                          )}
+                        </div>
+                        <div>
+                          <p className="text-[10px] font-bold uppercase tracking-wide text-slate-400">
+                            Submitted date
+                          </p>
+                          <p className="mt-1 text-xs font-semibold text-slate-800">
+                            {formatDate(lead.taskDate || lead.createdAt)}
+                          </p>
+                        </div>
+                      </div>
+                      {lead.description && (
+                        <p className="mt-3 whitespace-pre-wrap break-words rounded-xl bg-white p-3 text-xs leading-5 text-slate-700">
+                          {lead.description}
+                        </p>
+                      )}
+                      {lead.screenshotUrl && (
+                        <div className="mt-3">
+                          <p className="mb-1.5 text-[10px] font-bold uppercase tracking-wide text-slate-400">
+                            Lead screenshot
+                          </p>
+                          <img
+                            src={lead.screenshotUrl}
+                            alt={`Lead screenshot for ${lead.title || "approved lead"}`}
+                            loading="lazy"
+                            className="max-h-56 w-full rounded-xl border border-slate-200 bg-white object-contain"
+                          />
+                        </div>
+                      )}
+                      {lead.meetingStatusUpdatedAt && (
+                        <p className="mt-2 text-[11px] text-slate-500">
+                          Updated {formatDateTime(lead.meetingStatusUpdatedAt)}
+                        </p>
+                      )}
+                      {reviewer && (
+                        <p className="mt-1 text-[11px] text-slate-500">
+                          By {reviewer.name || reviewer.email || "Meeting Coordinator"}
+                          {reviewer.email && reviewer.name
+                            ? ` · ${reviewer.email}`
+                            : ""}
+                          {reviewer.role ? ` · ${reviewer.role}` : ""}
+                        </p>
+                      )}
+                      {lead.meetingStatusScreenshotUrl && (
+                        <div className="mt-3">
+                          <p className="mb-1.5 text-[10px] font-bold uppercase tracking-wide text-slate-400">
+                            Meeting screenshot
+                          </p>
+                          <img
+                            src={lead.meetingStatusScreenshotUrl}
+                            alt={`Meeting screenshot for ${lead.title || "approved lead"}`}
+                            loading="lazy"
+                            className="max-h-56 w-full rounded-xl border border-slate-200 bg-white object-contain"
+                          />
+                        </div>
+                      )}
+                    </article>
+                  );
+                })}
+              </div>
+            ) : (
+              <p className="mt-4 rounded-2xl border border-dashed border-slate-200 px-4 py-8 text-center text-xs text-slate-500">
+                No approved leads for this date.
+              </p>
+            )}
+          </section>
+
           <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
             <div>
               <p className="text-xs font-bold uppercase tracking-[0.18em] text-sky-600">

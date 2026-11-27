@@ -20,10 +20,17 @@ import {
 } from "lucide-react";
 import logo from "../assets/logo.png";
 import {
+  getMeetingCoordinatorApprovedLeads,
   getMeetingCoordinatorDashboard,
+  getMeetingCoordinatorTasks,
   getMeetingCoordinatorTaskSummary,
   submitMeetingCoordinatorTask,
+  removeMeetingCoordinatorLeadScreenshot,
+  replaceMeetingCoordinatorLeadScreenshot,
+  updateMeetingCoordinatorLeadStatus,
 } from "../service/api/meetingCoordinator";
+
+const APPROVED_LEADS_PAGE_SIZE = 6;
 
 const getIndiaDateString = () => {
   const parts = new Intl.DateTimeFormat("en-CA", {
@@ -91,6 +98,44 @@ const unwrapTaskSummary = (response) => {
     throw new Error("Unexpected task summary response.");
   }
   return taskSummary;
+};
+
+const unwrapTasks = (response) => {
+  const tasks =
+    response?.tasks ||
+    response?.data?.tasks ||
+    response?.data?.data?.tasks;
+  if (
+    response?.success === false ||
+    response?.data?.success === false ||
+    !Array.isArray(tasks)
+  ) {
+    throw new Error(
+      response?.message ||
+        response?.data?.message ||
+        "Unexpected coordinator tasks response.",
+    );
+  }
+  return tasks;
+};
+
+const unwrapApprovedLeads = (response) => {
+  const leads =
+    response?.leads ||
+    response?.data?.leads ||
+    response?.data?.data?.leads;
+  if (
+    response?.success === false ||
+    response?.data?.success === false ||
+    !Array.isArray(leads)
+  ) {
+    throw new Error(
+      response?.message ||
+        response?.data?.message ||
+        "Unexpected approved leads response.",
+    );
+  }
+  return leads;
 };
 
 const getTaskRecords = (dashboard) =>
@@ -253,6 +298,19 @@ const getStatusStyle = (status) => {
   return "bg-amber-50 text-amber-700";
 };
 
+const getMeetingStatusLabel = (status) =>
+  status
+    ? String(status)
+        .replace(/_/g, " ")
+        .replace(/\b\w/g, (letter) => letter.toUpperCase())
+    : "Pending";
+
+const getMeetingStatusStyle = (status) => {
+  if (status === "successful") return "bg-emerald-50 text-emerald-700";
+  if (status === "rejected") return "bg-rose-50 text-rose-700";
+  return "bg-amber-50 text-amber-700";
+};
+
 const MeetingCoordinatorDashboard = () => {
   const navigate = useNavigate();
   const screenshotInputRef = useRef(null);
@@ -261,10 +319,29 @@ const MeetingCoordinatorDashboard = () => {
   const [refreshKey, setRefreshKey] = useState(0);
   const [dashboard, setDashboard] = useState(null);
   const [taskSummary, setTaskSummary] = useState(null);
+  const [tasks, setTasks] = useState([]);
+  const [approvedLeads, setApprovedLeads] = useState([]);
+  const [taskStatusFilter, setTaskStatusFilter] = useState("all");
+  const [meetingStatusFilter, setMeetingStatusFilter] = useState("all");
+  const [approvedLeadsPage, setApprovedLeadsPage] = useState(1);
   const [loading, setLoading] = useState(true);
   const [taskSummaryLoading, setTaskSummaryLoading] = useState(true);
+  const [tasksLoading, setTasksLoading] = useState(true);
+  const [approvedLeadsLoading, setApprovedLeadsLoading] = useState(true);
   const [dashboardError, setDashboardError] = useState("");
   const [taskSummaryError, setTaskSummaryError] = useState("");
+  const [tasksError, setTasksError] = useState("");
+  const [approvedLeadsError, setApprovedLeadsError] = useState("");
+  const [leadMeetingStatusById, setLeadMeetingStatusById] = useState({});
+  const [leadScreenshotById, setLeadScreenshotById] = useState({});
+  const [leadReplacementScreenshotById, setLeadReplacementScreenshotById] =
+    useState({});
+  const [leadUpdateLoadingId, setLeadUpdateLoadingId] = useState(null);
+  const [leadUpdateErrors, setLeadUpdateErrors] = useState({});
+  const [leadUpdateMessages, setLeadUpdateMessages] = useState({});
+  const [screenshotAction, setScreenshotAction] = useState(null);
+  const [screenshotActionErrors, setScreenshotActionErrors] = useState({});
+  const [screenshotActionMessages, setScreenshotActionMessages] = useState({});
   const [taskDate, setTaskDate] = useState(getIndiaDateString);
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
@@ -319,6 +396,72 @@ const MeetingCoordinatorDashboard = () => {
     };
   }, [month, refreshKey]);
 
+  useEffect(() => {
+    let active = true;
+    getMeetingCoordinatorTasks({
+      month,
+      status: taskStatusFilter,
+    })
+      .then((response) => {
+        if (!active) return;
+        setTasks(unwrapTasks(response));
+        setTasksError("");
+      })
+      .catch((error) => {
+        if (!active) return;
+        setTasks([]);
+        setTasksError(
+          error.response?.data?.message ||
+            error.message ||
+            "Unable to load coordinator tasks.",
+        );
+      })
+      .finally(() => {
+        if (active) setTasksLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [month, refreshKey, taskStatusFilter]);
+
+  useEffect(() => {
+    let active = true;
+    getMeetingCoordinatorApprovedLeads({
+      month,
+      meetingStatus:
+        meetingStatusFilter === "all" || meetingStatusFilter === "pending"
+          ? undefined
+          : meetingStatusFilter,
+    })
+      .then((response) => {
+        if (!active) return;
+        const leads = unwrapApprovedLeads(response);
+        setApprovedLeads(
+          meetingStatusFilter === "pending"
+            ? leads.filter((lead) => !lead.meetingStatus)
+            : leads,
+        );
+        setApprovedLeadsError("");
+      })
+      .catch((error) => {
+        if (!active) return;
+        setApprovedLeads([]);
+        setApprovedLeadsError(
+          error.response?.data?.message ||
+            error.message ||
+            "Unable to load approved leads.",
+        );
+      })
+      .finally(() => {
+        if (active) setApprovedLeadsLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [month, refreshKey, meetingStatusFilter]);
+
   const metrics = useMemo(
     () => getDashboardMetrics(dashboard, taskSummary),
     [dashboard, taskSummary],
@@ -333,6 +476,18 @@ const MeetingCoordinatorDashboard = () => {
     [taskSummary],
   );
   const metricsLoading = loading || taskSummaryLoading;
+  const approvedLeadsPageCount = Math.max(
+    1,
+    Math.ceil(approvedLeads.length / APPROVED_LEADS_PAGE_SIZE),
+  );
+  const currentApprovedLeadsPage = Math.min(
+    approvedLeadsPage,
+    approvedLeadsPageCount,
+  );
+  const visibleApprovedLeads = approvedLeads.slice(
+    (currentApprovedLeadsPage - 1) * APPROVED_LEADS_PAGE_SIZE,
+    currentApprovedLeadsPage * APPROVED_LEADS_PAGE_SIZE,
+  );
   const salary = useMemo(() => getSalaryDetails(dashboard), [dashboard]);
   const coordinatorName =
     dashboard?.profile?.name ||
@@ -352,20 +507,279 @@ const MeetingCoordinatorDashboard = () => {
     const value = event.target.value;
     if (!value) return;
     setMonth(value);
+    setApprovedLeadsPage(1);
     setDashboard(null);
     setTaskSummary(null);
+    setTasks([]);
+    setApprovedLeads([]);
     setDashboardError("");
     setTaskSummaryError("");
+    setTasksError("");
+    setApprovedLeadsError("");
     setLoading(true);
     setTaskSummaryLoading(true);
+    setTasksLoading(true);
+    setApprovedLeadsLoading(true);
   };
 
   const handleRefresh = () => {
     setLoading(true);
     setTaskSummaryLoading(true);
+    setTasksLoading(true);
+    setApprovedLeadsLoading(true);
     setDashboardError("");
     setTaskSummaryError("");
+    setTasksError("");
+    setApprovedLeadsError("");
     setRefreshKey((current) => current + 1);
+  };
+
+  const handleTaskStatusFilterChange = (event) => {
+    setTaskStatusFilter(event.target.value);
+    setTasksLoading(true);
+    setTasksError("");
+  };
+
+  const handleMeetingStatusFilterChange = (event) => {
+    setMeetingStatusFilter(event.target.value);
+    setApprovedLeadsPage(1);
+    setApprovedLeadsLoading(true);
+    setApprovedLeadsError("");
+  };
+
+  const handleLeadMeetingStatusUpdate = async (event, lead) => {
+    event.preventDefault();
+    const leadId = lead._id;
+    const meetingStatus =
+      leadMeetingStatusById[leadId] || lead.meetingStatus || "";
+    const leadScreenshot = leadScreenshotById[leadId];
+    setLeadUpdateErrors((current) => ({ ...current, [leadId]: "" }));
+    setLeadUpdateMessages((current) => ({ ...current, [leadId]: "" }));
+
+    if (!["in_discussion", "rejected", "successful"].includes(meetingStatus)) {
+      setLeadUpdateErrors((current) => ({
+        ...current,
+        [leadId]: "Select a valid meeting status.",
+      }));
+      return;
+    }
+    if (leadScreenshot && !leadScreenshot.type.startsWith("image/")) {
+      setLeadUpdateErrors((current) => ({
+        ...current,
+        [leadId]: "Please select a valid image screenshot.",
+      }));
+      return;
+    }
+
+    setLeadUpdateLoadingId(leadId);
+    try {
+      const response = await updateMeetingCoordinatorLeadStatus({
+        leadId,
+        meetingStatus,
+        screenshot: leadScreenshot,
+      });
+      if (response?.success === false || response?.data?.success === false) {
+        throw new Error(
+          response.message ||
+            response?.data?.message ||
+            "Unable to update meeting status.",
+        );
+      }
+      const updatedLead =
+        response?.data?.data || response?.data || response;
+      if (!updatedLead || typeof updatedLead !== "object") {
+        throw new Error("Unexpected meeting status update response.");
+      }
+
+      setApprovedLeads((current) =>
+        current
+          .map((item) =>
+            item._id === leadId
+              ? {
+                  ...item,
+                  ...updatedLead,
+                  meetingStatus:
+                    updatedLead.meetingStatus || meetingStatus,
+                  meetingStatusScreenshotUrl:
+                    updatedLead.meetingStatusScreenshotUrl ||
+                    item.meetingStatusScreenshotUrl,
+                  meetingStatusUpdatedAt:
+                    updatedLead.meetingStatusUpdatedAt ||
+                    new Date().toISOString(),
+                }
+              : item,
+          )
+          .filter(
+            (item) =>
+              meetingStatusFilter === "all" ||
+              (meetingStatusFilter === "pending"
+                ? !item.meetingStatus
+                : item.meetingStatus === meetingStatusFilter),
+          ),
+      );
+      setLeadMeetingStatusById((current) => ({
+        ...current,
+        [leadId]: updatedLead.meetingStatus || meetingStatus,
+      }));
+      setLeadScreenshotById((current) => ({ ...current, [leadId]: null }));
+      setLeadUpdateMessages((current) => ({
+        ...current,
+        [leadId]:
+          response?.message ||
+          response?.data?.message ||
+          "Meeting status updated successfully.",
+      }));
+    } catch (error) {
+      setLeadUpdateErrors((current) => ({
+        ...current,
+        [leadId]:
+          error.response?.data?.message ||
+          error.message ||
+          "Unable to update meeting status.",
+      }));
+    } finally {
+      setLeadUpdateLoadingId(null);
+    }
+  };
+
+  const handleLeadScreenshotReplace = async (lead) => {
+    const leadId = lead._id;
+    const screenshotFile = leadReplacementScreenshotById[leadId];
+    setScreenshotActionErrors((current) => ({ ...current, [leadId]: "" }));
+    setScreenshotActionMessages((current) => ({ ...current, [leadId]: "" }));
+
+    if (!screenshotFile || !screenshotFile.type.startsWith("image/")) {
+      setScreenshotActionErrors((current) => ({
+        ...current,
+        [leadId]: "Select a valid image to replace the screenshot.",
+      }));
+      return;
+    }
+
+    setScreenshotAction({ leadId, type: "replace" });
+    try {
+      const response = await replaceMeetingCoordinatorLeadScreenshot({
+        leadId,
+        screenshot: screenshotFile,
+      });
+      if (response?.success === false || response?.data?.success === false) {
+        throw new Error(
+          response.message ||
+            response?.data?.message ||
+            "Unable to replace meeting screenshot.",
+        );
+      }
+      const updatedLead =
+        response?.data?.data || response?.data || response;
+      if (
+        !updatedLead ||
+        typeof updatedLead !== "object" ||
+        !("_id" in updatedLead)
+      ) {
+        throw new Error("Unexpected screenshot replacement response.");
+      }
+      setApprovedLeads((current) =>
+        current.map((item) =>
+          item._id === leadId
+            ? {
+                ...item,
+                ...updatedLead,
+                meetingStatusScreenshotUrl:
+                  updatedLead.meetingStatusScreenshotUrl ||
+                  item.meetingStatusScreenshotUrl,
+              }
+            : item,
+        ),
+      );
+      setLeadReplacementScreenshotById((current) => ({
+        ...current,
+        [leadId]: null,
+      }));
+      setScreenshotActionMessages((current) => ({
+        ...current,
+        [leadId]:
+          response?.message ||
+          response?.data?.message ||
+          "Screenshot replaced successfully.",
+      }));
+    } catch (error) {
+      setScreenshotActionErrors((current) => ({
+        ...current,
+        [leadId]:
+          error.response?.data?.message ||
+          error.message ||
+          "Unable to replace meeting screenshot.",
+      }));
+    } finally {
+      setScreenshotAction(null);
+    }
+  };
+
+  const handleLeadScreenshotRemove = async (lead) => {
+    const leadId = lead._id;
+    if (!lead.meetingStatusScreenshotUrl) return;
+    if (
+      !window.confirm(
+        "Remove this meeting screenshot? The meeting status will stay unchanged.",
+      )
+    ) {
+      return;
+    }
+
+    setScreenshotActionErrors((current) => ({ ...current, [leadId]: "" }));
+    setScreenshotActionMessages((current) => ({ ...current, [leadId]: "" }));
+    setScreenshotAction({ leadId, type: "remove" });
+    try {
+      const response = await removeMeetingCoordinatorLeadScreenshot(leadId);
+      if (response?.success === false || response?.data?.success === false) {
+        throw new Error(
+          response.message ||
+            response?.data?.message ||
+            "Unable to remove meeting screenshot.",
+        );
+      }
+      const updatedLead =
+        response?.data?.data || response?.data || response;
+      if (
+        !updatedLead ||
+        typeof updatedLead !== "object" ||
+        !("_id" in updatedLead)
+      ) {
+        throw new Error("Unexpected screenshot removal response.");
+      }
+      setApprovedLeads((current) =>
+        current.map((item) =>
+          item._id === leadId
+            ? {
+                ...item,
+                ...updatedLead,
+                meetingStatusScreenshotUrl: null,
+              }
+            : item,
+        ),
+      );
+      setLeadReplacementScreenshotById((current) => ({
+        ...current,
+        [leadId]: null,
+      }));
+      setScreenshotActionMessages((current) => ({
+        ...current,
+        [leadId]:
+          response?.message ||
+          response?.data?.message ||
+          "Screenshot removed successfully.",
+      }));
+    } catch (error) {
+      setScreenshotActionErrors((current) => ({
+        ...current,
+        [leadId]:
+          error.response?.data?.message ||
+          error.message ||
+          "Unable to remove meeting screenshot.",
+      }));
+    } finally {
+      setScreenshotAction(null);
+    }
   };
 
   const handleTaskSubmit = async (event) => {
@@ -409,10 +823,16 @@ const MeetingCoordinatorDashboard = () => {
         setMonth(taskMonth);
         setDashboard(null);
         setTaskSummary(null);
+        setTasks([]);
+        setApprovedLeads([]);
         setDashboardError("");
         setTaskSummaryError("");
+        setTasksError("");
+        setApprovedLeadsError("");
         setLoading(true);
         setTaskSummaryLoading(true);
+        setTasksLoading(true);
+        setApprovedLeadsLoading(true);
       } else {
         handleRefresh();
       }
@@ -655,6 +1075,404 @@ const MeetingCoordinatorDashboard = () => {
               </article>
             );
           })}
+        </section>
+
+        <section className="overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-sm">
+          <div className="flex flex-col gap-3 border-b border-slate-100 px-5 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-6">
+            <div>
+              <h2 className="font-bold text-slate-900">
+                Trainer-approved leads
+              </h2>
+              <p className="mt-1 text-xs text-slate-500">
+                Update the meeting outcome and optionally attach a screenshot.
+              </p>
+            </div>
+            <label className="flex items-center gap-2">
+              <span className="text-xs font-semibold text-slate-500">
+                Meeting status
+              </span>
+              <select
+                value={meetingStatusFilter}
+                onChange={handleMeetingStatusFilterChange}
+                aria-label="Filter approved leads by meeting status"
+                className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-700 outline-none focus:border-indigo-500 focus:ring-4 focus:ring-indigo-500/10"
+              >
+                <option value="all">All statuses</option>
+                <option value="pending">Pending</option>
+                <option value="in_discussion">In discussion</option>
+                <option value="successful">Successful</option>
+                <option value="rejected">Rejected</option>
+              </select>
+            </label>
+          </div>
+          <div className="p-5 sm:p-6">
+            {approvedLeadsLoading ? (
+              <div className="flex min-h-32 items-center justify-center gap-2 text-sm text-slate-500">
+                <Loader2 className="h-4 w-4 animate-spin text-indigo-600" />
+                Loading approved leads...
+              </div>
+            ) : approvedLeadsError ? (
+              <div
+                role="alert"
+                className="flex items-start gap-2 rounded-2xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-700"
+              >
+                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+                <span>{approvedLeadsError}</span>
+              </div>
+            ) : approvedLeads.length ? (
+              <>
+                <div className="grid gap-4 lg:grid-cols-2">
+                  {visibleApprovedLeads.map((lead) => {
+                  const leadId = lead._id;
+                  const meetingStatus =
+                    leadMeetingStatusById[leadId] ??
+                    lead.meetingStatus ??
+                    "";
+                  const selectedScreenshot = leadScreenshotById[leadId];
+                  const leadGenerator =
+                    lead.leadGeneratorId || lead.leadGenerator || {};
+                  const meetingUpdatedBy = lead.meetingStatusUpdatedBy;
+                  const trainerReviewer = lead.reviewedBy;
+                  return (
+                    <article
+                      key={leadId}
+                      className="rounded-2xl border border-slate-200 bg-slate-50/60 p-4"
+                    >
+                      <div className="flex flex-wrap items-start justify-between gap-3">
+                        <div className="min-w-0">
+                          <h3 className="break-words text-sm font-bold text-slate-900">
+                            {lead.title || "Approved lead"}
+                          </h3>
+                          <p className="mt-1 text-[11px] text-slate-500">
+                            Lead ID: {leadId}
+                          </p>
+                        </div>
+                        <span
+                          className="rounded-full bg-emerald-50 px-2.5 py-1 text-[10px] font-bold text-emerald-700"
+                        >
+                          {getMeetingStatusLabel(lead.status)}
+                        </span>
+                      </div>
+
+                      <div className="mt-4 grid gap-3 rounded-xl bg-white p-3 sm:grid-cols-2">
+                        <div>
+                          <p className="text-[10px] font-bold uppercase tracking-wide text-slate-400">
+                            Lead generator
+                          </p>
+                          <p className="mt-1 text-xs font-semibold text-slate-800">
+                            {leadGenerator.name || "—"}
+                          </p>
+                          {leadGenerator.email && (
+                            <p className="mt-0.5 break-all text-[11px] text-slate-500">
+                              {leadGenerator.email}
+                            </p>
+                          )}
+                          {leadGenerator.phone && (
+                            <p className="mt-0.5 text-[11px] text-slate-500">
+                              {leadGenerator.phone}
+                            </p>
+                          )}
+                        </div>
+                        <div>
+                          <p className="text-[10px] font-bold uppercase tracking-wide text-slate-400">
+                            Lead date
+                          </p>
+                          <p className="mt-1 text-xs font-semibold text-slate-800">
+                            {formatDate(lead.taskDate)}
+                          </p>
+                        </div>
+                      </div>
+
+                      {lead.description && (
+                        <div className="mt-3 rounded-xl border border-slate-200 bg-white p-3">
+                          <p className="text-[10px] font-bold uppercase tracking-wide text-slate-400">
+                            Lead details
+                          </p>
+                          <p className="mt-1 whitespace-pre-wrap break-words text-xs leading-5 text-slate-700">
+                            {lead.description}
+                          </p>
+                        </div>
+                      )}
+
+                      <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500">
+                        {trainerReviewer && (
+                          <span>
+                            Approved by{" "}
+                            <span className="font-semibold text-slate-700">
+                              {trainerReviewer.name ||
+                                trainerReviewer.email ||
+                                "Trainer"}
+                            </span>
+                            {lead.reviewedAt
+                              ? ` · ${formatDateTime(lead.reviewedAt)}`
+                              : ""}
+                          </span>
+                        )}
+                      </div>
+                      {lead.screenshotUrl && (
+                        <div className="mt-3">
+                          <p className="mb-1.5 text-[10px] font-bold uppercase tracking-wide text-slate-400">
+                            Lead screenshot
+                          </p>
+                          <img
+                            src={lead.screenshotUrl}
+                            alt={`Lead screenshot for ${lead.title || "approved lead"}`}
+                            loading="lazy"
+                            className="max-h-64 w-full rounded-xl border border-slate-200 bg-white object-contain"
+                          />
+                        </div>
+                      )}
+                      {lead.reviewComment && (
+                        <p className="mt-2 rounded-lg bg-white px-3 py-2 text-xs text-slate-600">
+                          <span className="font-semibold text-slate-700">
+                            Trainer comment:{" "}
+                          </span>
+                          {lead.reviewComment}
+                        </p>
+                      )}
+
+                      <div className="mt-4 rounded-xl border border-indigo-100 bg-indigo-50/60 p-3">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <p className="text-[10px] font-bold uppercase tracking-wide text-indigo-800">
+                            Meeting outcome
+                          </p>
+                          <span
+                            className={`rounded-full px-2.5 py-1 text-[10px] font-bold ${getMeetingStatusStyle(lead.meetingStatus)}`}
+                          >
+                            {getMeetingStatusLabel(lead.meetingStatus)}
+                          </span>
+                        </div>
+                        {lead.meetingStatusUpdatedAt ? (
+                          <p className="mt-2 text-[11px] text-slate-600">
+                            Updated{" "}
+                            {formatDateTime(lead.meetingStatusUpdatedAt)}
+                            {meetingUpdatedBy?.name
+                              ? ` by ${meetingUpdatedBy.name}`
+                              : ""}
+                            {meetingUpdatedBy?.email
+                              ? ` · ${meetingUpdatedBy.email}`
+                              : ""}
+                            {meetingUpdatedBy?.role
+                              ? ` · ${meetingUpdatedBy.role}`
+                              : ""}
+                          </p>
+                        ) : (
+                          <p className="mt-2 text-[11px] text-slate-500">
+                            No meeting outcome recorded yet.
+                          </p>
+                        )}
+                        {lead.meetingStatusScreenshotUrl && (
+                          <div className="mt-3">
+                            <p className="mb-1.5 text-[10px] font-bold uppercase tracking-wide text-slate-500">
+                              Meeting screenshot
+                            </p>
+                            <img
+                              src={lead.meetingStatusScreenshotUrl}
+                              alt={`Meeting screenshot for ${lead.title || "approved lead"}`}
+                              loading="lazy"
+                              className="max-h-64 w-full rounded-xl border border-indigo-100 bg-white object-contain"
+                            />
+                          </div>
+                        )}
+                        <div className="mt-3 space-y-3 border-t border-indigo-100 pt-3">
+                          <label className="block space-y-1.5">
+                            <span className="text-xs font-semibold text-slate-700">
+                              Replace screenshot without changing status
+                            </span>
+                            <input
+                              type="file"
+                              accept="image/*"
+                              onChange={(event) => {
+                                const file = event.target.files?.[0] || null;
+                                setLeadReplacementScreenshotById((current) => ({
+                                  ...current,
+                                  [leadId]: file,
+                                }));
+                                event.target.value = "";
+                              }}
+                              className="block w-full text-xs text-slate-600 file:mr-3 file:rounded-lg file:border-0 file:bg-white file:px-3 file:py-2 file:text-xs file:font-semibold file:text-indigo-700 hover:file:bg-indigo-100"
+                            />
+                            {leadReplacementScreenshotById[leadId] && (
+                              <span className="block truncate text-[11px] text-slate-500">
+                                {leadReplacementScreenshotById[leadId].name}
+                              </span>
+                            )}
+                          </label>
+                          <div className="flex flex-wrap gap-2">
+                            <button
+                              type="button"
+                              onClick={() => handleLeadScreenshotReplace(lead)}
+                              disabled={
+                                !leadReplacementScreenshotById[leadId] ||
+                                Boolean(screenshotAction)
+                              }
+                              className="rounded-lg bg-white px-3 py-2 text-xs font-semibold text-indigo-700 shadow-sm transition hover:bg-indigo-100 disabled:cursor-not-allowed disabled:opacity-50"
+                            >
+                              {screenshotAction?.leadId === leadId &&
+                              screenshotAction.type === "replace"
+                                ? "Replacing..."
+                                : "Replace screenshot"}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleLeadScreenshotRemove(lead)}
+                              disabled={
+                                !lead.meetingStatusScreenshotUrl ||
+                                Boolean(screenshotAction)
+                              }
+                              className="rounded-lg border border-rose-200 bg-white px-3 py-2 text-xs font-semibold text-rose-700 transition hover:bg-rose-50 disabled:cursor-not-allowed disabled:opacity-50"
+                            >
+                              {screenshotAction?.leadId === leadId &&
+                              screenshotAction.type === "remove"
+                                ? "Removing..."
+                                : "Remove screenshot"}
+                            </button>
+                          </div>
+                          {screenshotActionErrors[leadId] && (
+                            <p role="alert" className="text-xs text-rose-600">
+                              {screenshotActionErrors[leadId]}
+                            </p>
+                          )}
+                          {screenshotActionMessages[leadId] && (
+                            <p role="status" className="text-xs text-emerald-700">
+                              {screenshotActionMessages[leadId]}
+                            </p>
+                          )}
+                        </div>
+                      </div>
+
+                      <form
+                        onSubmit={(event) =>
+                          handleLeadMeetingStatusUpdate(event, lead)
+                        }
+                        className="mt-4 space-y-3 border-t border-slate-200 pt-4"
+                      >
+                        <label className="block space-y-1.5">
+                          <span className="text-xs font-semibold text-slate-600">
+                            Update meeting status
+                          </span>
+                          <select
+                            value={meetingStatus}
+                            onChange={(event) =>
+                              setLeadMeetingStatusById((current) => ({
+                                ...current,
+                                [leadId]: event.target.value,
+                              }))
+                            }
+                            className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-700 outline-none focus:border-indigo-500 focus:ring-4 focus:ring-indigo-500/10"
+                          >
+                            <option value="">Select a status</option>
+                            <option value="in_discussion">In discussion</option>
+                            <option value="successful">Successful</option>
+                            <option value="rejected">Rejected</option>
+                          </select>
+                        </label>
+                        <label className="block space-y-1.5">
+                          <span className="text-xs font-semibold text-slate-600">
+                            Screenshot for this status update (optional)
+                          </span>
+                          <input
+                            type="file"
+                            accept="image/*"
+                            onChange={(event) =>
+                              setLeadScreenshotById((current) => ({
+                                ...current,
+                                [leadId]: event.target.files?.[0] || null,
+                              }))
+                            }
+                            className="block w-full text-xs text-slate-600 file:mr-3 file:rounded-lg file:border-0 file:bg-indigo-50 file:px-3 file:py-2 file:text-xs file:font-semibold file:text-indigo-700 hover:file:bg-indigo-100"
+                          />
+                          {selectedScreenshot && (
+                            <span className="block truncate text-[11px] text-slate-500">
+                              {selectedScreenshot.name}
+                            </span>
+                          )}
+                        </label>
+                        {leadUpdateErrors[leadId] && (
+                          <p role="alert" className="text-xs text-rose-600">
+                            {leadUpdateErrors[leadId]}
+                          </p>
+                        )}
+                        {leadUpdateMessages[leadId] && (
+                          <p role="status" className="text-xs text-emerald-700">
+                            {leadUpdateMessages[leadId]}
+                          </p>
+                        )}
+                        <button
+                          type="submit"
+                          disabled={leadUpdateLoadingId === leadId}
+                          className="inline-flex items-center justify-center gap-2 rounded-xl bg-indigo-600 px-4 py-2.5 text-xs font-semibold text-white transition hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-60"
+                        >
+                          {leadUpdateLoadingId === leadId ? (
+                            <Loader2 className="h-4 w-4 animate-spin" />
+                          ) : (
+                            <CheckCircle2 className="h-4 w-4" />
+                          )}
+                          Save meeting status
+                        </button>
+                      </form>
+                    </article>
+                  );
+                  })}
+                </div>
+                {approvedLeads.length > APPROVED_LEADS_PAGE_SIZE && (
+                  <div className="mt-5 flex flex-col gap-3 border-t border-slate-100 pt-4 sm:flex-row sm:items-center sm:justify-between">
+                    <p className="text-xs text-slate-500">
+                      Showing{" "}
+                      {(currentApprovedLeadsPage - 1) *
+                        APPROVED_LEADS_PAGE_SIZE +
+                        1}
+                      –
+                      {Math.min(
+                        currentApprovedLeadsPage * APPROVED_LEADS_PAGE_SIZE,
+                        approvedLeads.length,
+                      )}{" "}
+                      of {approvedLeads.length} leads
+                    </p>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setApprovedLeadsPage((current) =>
+                            Math.max(1, current - 1),
+                          )
+                        }
+                        disabled={currentApprovedLeadsPage === 1}
+                        className="rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-600 disabled:cursor-not-allowed disabled:opacity-40"
+                      >
+                        Previous
+                      </button>
+                      <span className="text-xs font-medium text-slate-600">
+                        Page {currentApprovedLeadsPage} of{" "}
+                        {approvedLeadsPageCount}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setApprovedLeadsPage((current) =>
+                            Math.min(approvedLeadsPageCount, current + 1),
+                          )
+                        }
+                        disabled={
+                          currentApprovedLeadsPage === approvedLeadsPageCount
+                        }
+                        className="rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-600 disabled:cursor-not-allowed disabled:opacity-40"
+                      >
+                        Next
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </>
+            ) : (
+              <div className="rounded-2xl border border-dashed border-slate-200 px-4 py-10 text-center">
+                <ClipboardList className="mx-auto h-8 w-8 text-slate-300" />
+                <p className="mt-3 text-sm font-semibold text-slate-700">
+                  No approved leads for this filter
+                </p>
+              </div>
+            )}
+          </div>
         </section>
 
         <section className="grid items-start gap-5 xl:grid-cols-[minmax(0,1.05fr)_minmax(360px,0.95fr)]">
@@ -921,6 +1739,113 @@ const MeetingCoordinatorDashboard = () => {
               )}
             </div>
           </article>
+        </section>
+
+        <section className="overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-sm">
+          <div className="flex flex-col gap-3 border-b border-slate-100 px-5 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-6">
+            <div>
+              <h2 className="font-bold text-slate-900">My submitted tasks</h2>
+              <p className="mt-1 text-xs text-slate-500">
+                {formatMonth(month)} · {tasks.length} task{tasks.length === 1 ? "" : "s"}
+              </p>
+            </div>
+            <label className="flex items-center gap-2">
+              <span className="text-xs font-semibold text-slate-500">
+                Approval status
+              </span>
+              <select
+                value={taskStatusFilter}
+                onChange={handleTaskStatusFilterChange}
+                aria-label="Filter own tasks by approval status"
+                className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-700 outline-none focus:border-indigo-500 focus:ring-4 focus:ring-indigo-500/10"
+              >
+                <option value="all">All statuses</option>
+                <option value="pending">Pending</option>
+                <option value="approved">Approved</option>
+                <option value="rejected">Rejected</option>
+              </select>
+            </label>
+          </div>
+          <div className="p-5 sm:p-6">
+            {tasksLoading ? (
+              <div className="flex min-h-32 items-center justify-center gap-2 text-sm text-slate-500">
+                <Loader2 className="h-4 w-4 animate-spin text-indigo-600" />
+                Loading your tasks...
+              </div>
+            ) : tasksError ? (
+              <div
+                role="alert"
+                className="flex items-start gap-2 rounded-2xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-700"
+              >
+                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+                <span>{tasksError}</span>
+              </div>
+            ) : tasks.length ? (
+              <div className="grid gap-3 md:grid-cols-2">
+                {tasks.map((task, index) => {
+                  const status = getTaskStatus(task);
+                  const taskScreenshot =
+                    task?.screenshotUrl ||
+                    (typeof task?.screenshot === "string"
+                      ? task.screenshot
+                      : null);
+                  return (
+                    <article
+                      key={task?._id || task?.id || index}
+                      className="rounded-2xl border border-slate-100 bg-slate-50/70 p-4"
+                    >
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="min-w-0">
+                          <h3 className="break-words text-sm font-semibold text-slate-800">
+                            {task?.title || "Meeting task"}
+                          </h3>
+                          <p className="mt-1 text-[11px] text-slate-500">
+                            {formatDate(
+                              task?.taskDate || task?.date || task?.createdAt,
+                            )}
+                          </p>
+                        </div>
+                        <span
+                          className={`shrink-0 rounded-full px-2.5 py-1 text-[10px] font-bold capitalize ${getStatusStyle(status)}`}
+                        >
+                          {status}
+                        </span>
+                      </div>
+                      <p className="mt-3 whitespace-pre-wrap break-words text-xs leading-5 text-slate-600">
+                        {task?.description || "No description provided."}
+                      </p>
+                      {task?.reviewComment && (
+                        <p className="mt-3 rounded-lg bg-white px-3 py-2 text-xs text-slate-600">
+                          <span className="font-semibold text-slate-700">
+                            Review comment:{" "}
+                          </span>
+                          {task.reviewComment}
+                        </p>
+                      )}
+                      {taskScreenshot && (
+                        <a
+                          href={taskScreenshot}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="mt-3 inline-flex items-center gap-1.5 text-xs font-semibold text-indigo-600 hover:text-indigo-700"
+                        >
+                          <ArrowUpRight className="h-3.5 w-3.5" />
+                          View screenshot
+                        </a>
+                      )}
+                    </article>
+                  );
+                })}
+              </div>
+            ) : (
+              <div className="rounded-2xl border border-dashed border-slate-200 px-4 py-10 text-center">
+                <ClipboardList className="mx-auto h-8 w-8 text-slate-300" />
+                <p className="mt-3 text-sm font-semibold text-slate-700">
+                  No tasks found for this filter
+                </p>
+              </div>
+            )}
+          </div>
         </section>
       </main>
     </div>

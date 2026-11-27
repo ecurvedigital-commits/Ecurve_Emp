@@ -18,6 +18,13 @@ export const getTrainerTaskSubmissions = async () => {
   return response.data;
 };
 
+export const getTrainerLeadGeneratorLeads = async ({ status } = {}) => {
+  const response = await api.get("/trainer/lead-generators/leads", {
+    params: status ? { status } : undefined,
+  });
+  return response.data;
+};
+
 export const reviewTrainerTaskSubmission = async ({
   submissionId,
   status,

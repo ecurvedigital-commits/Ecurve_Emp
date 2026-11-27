@@ -37,7 +37,8 @@ const MeetingCoordinatorLogin = () => {
       const coordinator =
         data?.user || data?.meetingCoordinator || data?.coordinator || {};
       const token = data?.token || data?.jwt || data?.accessToken;
-      const role = data?.role || coordinator?.role;
+      const role =
+        data?.role || coordinator?.role || "meeting_coordinator";
 
       if (data?.success === false || !token || role !== "meeting_coordinator") {
         setErrorMessage(
