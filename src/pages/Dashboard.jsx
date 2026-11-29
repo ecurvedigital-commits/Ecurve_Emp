@@ -33,6 +33,7 @@ import {
   ListTodo,
   RefreshCw,
   ClipboardList,
+  Bell,
 } from "lucide-react";
 import {
   getTodayAttendance,
@@ -48,9 +49,15 @@ import {
 } from "../service/api/task";
 import { getMySalary } from "../service/api/salary";
 import {
-  getEmployeeAssignedProjects,
   submitDailyResponsibility,
 } from "../service/api/activeClient";
+import {
+  getEmployeeAssignedProjects,
+  getEmployeeNotifications,
+  getEmployeeProjectUploadProductivity,
+  markEmployeeNotificationRead,
+} from "../service/api/employee";
+import ProjectTaskUploads from "./ProjectTaskUploads";
 import logo from "../assets/logo.png";
 
 const getIndiaDateString = () => {
@@ -119,6 +126,71 @@ const formatReportLabel = (value) =>
     .replace(/[_-]/g, " ")
     .replace(/\b\w/g, (letter) => letter.toUpperCase());
 
+const getProductivityPeriodData = (metrics, period) => {
+  const aliases = {
+    daily: [
+      "daily",
+      "daywise",
+      "dailymetrics",
+      "dailyproductivity",
+      "dailystats",
+      "dailybreakdown",
+      "daywisedata",
+      "daywisemetrics",
+    ],
+    weekly: [
+      "weekly",
+      "weekwise",
+      "weeklymetrics",
+      "weeklyproductivity",
+      "weeklystats",
+      "weeklybreakdown",
+      "weekwisedata",
+      "weekwisemetrics",
+    ],
+    monthly: [
+      "monthly",
+      "monthwise",
+      "monthlymetrics",
+      "monthlyproductivity",
+      "monthlystats",
+      "monthlybreakdown",
+      "monthwisedata",
+      "monthwisemetrics",
+    ],
+  };
+  const queue = [{ value: metrics, depth: 0 }];
+  const visited = new Set();
+
+  while (queue.length) {
+    const { value, depth } = queue.shift();
+    if (!value || typeof value !== "object" || visited.has(value)) continue;
+    visited.add(value);
+
+    for (const [key, item] of Object.entries(value)) {
+      const normalizedKey = key.toLowerCase().replace(/[\s_-]/g, "");
+      if (aliases[period].includes(normalizedKey)) return item;
+    }
+
+    if (depth < 2) {
+      for (const key of [
+        "data",
+        "metrics",
+        "periods",
+        "breakdown",
+        "productivity",
+        "summary",
+      ]) {
+        const nested = value[key];
+        if (nested && typeof nested === "object") {
+          queue.push({ value: nested, depth: depth + 1 });
+        }
+      }
+    }
+  }
+  return undefined;
+};
+
 const ReportValue = ({ value, excludeKeys = [] }) => {
   if (value === null || value === undefined || value === "") {
     return <span className="text-slate-400">—</span>;
@@ -168,6 +240,173 @@ const ReportValue = ({ value, excludeKeys = [] }) => {
     );
   }
   return <span>{String(value)}</span>;
+};
+
+const hiddenProductivityFields = new Set([
+  "id",
+  "v",
+  "success",
+  "message",
+  "requestid",
+  "employeeid",
+  "assignmentid",
+  "userid",
+  "trainerid",
+  "createdat",
+  "updatedat",
+  "createdby",
+  "updatedby",
+  "employee",
+  "employeeinfo",
+  "user",
+  "metadata",
+  "meta",
+]);
+
+const isHiddenProductivityField = (key) =>
+  hiddenProductivityFields.has(key.replace(/[\s_-]/g, "").toLowerCase());
+
+const isNegativeProductivityValue = (value) => {
+  if (typeof value === "number") return value < 0;
+  if (typeof value !== "string") return false;
+  const numericValue = value.trim().replace(/%$/, "");
+  return /^-\d+(\.\d+)?$/.test(numericValue);
+};
+
+const formatProductivityValue = (key, value) => {
+  if (value === null || value === undefined || value === "") return "—";
+  if (typeof value === "boolean") return value ? "Yes" : "No";
+  if (typeof value === "number") return value.toLocaleString("en-IN");
+  if (
+    typeof value === "string" &&
+    /^(date|daydate|periodstart|periodend|weekstart|weekend|monthstart|monthend)$/i.test(
+      key,
+    )
+  ) {
+    const date = new Date(value);
+    if (!Number.isNaN(date.getTime())) {
+      return new Intl.DateTimeFormat("en-IN", {
+        day: "numeric",
+        month: "short",
+        year: "numeric",
+      }).format(date);
+    }
+  }
+  return String(value);
+};
+
+const getProductivityRecordLabel = (record, index) => {
+  if (!record || typeof record !== "object" || Array.isArray(record)) {
+    return `Record ${index + 1}`;
+  }
+  const labelEntries = [
+    ["date", record.date],
+    ["day", record.day],
+    ["week", record.week],
+    ["month", record.month],
+    ["period", record.period],
+    ["projectName", record.projectName],
+    ["title", record.title],
+  ];
+  const label = labelEntries.find(([, item]) => item);
+  return label
+    ? formatProductivityValue(label[0], label[1])
+    : `Record ${index + 1}`;
+};
+
+const ProductivityDataView = ({ value }) => {
+  if (Array.isArray(value)) {
+    return value.length ? (
+      <div className="grid gap-3 sm:grid-cols-2">
+        {value.map((item, index) => (
+          <article
+            key={item?._id || item?.date || item?.day || index}
+            className="rounded-2xl border border-slate-100 bg-slate-50/80 p-4"
+          >
+            <h4 className="mb-3 text-xs font-bold text-slate-800">
+              {getProductivityRecordLabel(item, index)}
+            </h4>
+            <ProductivityDataView value={item} />
+          </article>
+        ))}
+      </div>
+    ) : (
+      <p className="rounded-xl bg-slate-50 px-4 py-6 text-center text-xs text-slate-500">
+        No records for this period.
+      </p>
+    );
+  }
+
+  if (value && typeof value === "object") {
+    const entries = Object.entries(value).filter(
+      ([key, item]) =>
+        !isHiddenProductivityField(key) &&
+        item !== null &&
+        item !== undefined &&
+        item !== "",
+    );
+    const metrics = entries.filter(
+      ([, item]) => typeof item !== "object",
+    );
+    const sections = entries.filter(([, item]) => typeof item === "object");
+
+    return entries.length ? (
+      <div className="space-y-4">
+        {metrics.length > 0 && (
+          <dl className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+            {metrics.map(([key, item]) => (
+              <div
+                key={key}
+                className={`rounded-2xl border p-4 ${
+                  isNegativeProductivityValue(item)
+                    ? "border-rose-200 bg-gradient-to-br from-white to-rose-50"
+                    : "border-slate-100 bg-gradient-to-br from-white to-sky-50/60"
+                }`}
+              >
+                <dt className="text-[10px] font-bold uppercase tracking-wide text-slate-400">
+                  {formatReportLabel(key)}
+                </dt>
+                <dd
+                  className={`mt-1.5 break-words text-xl font-extrabold tabular-nums ${
+                    isNegativeProductivityValue(item)
+                      ? "text-rose-600"
+                      : "text-slate-900"
+                  }`}
+                >
+                  {formatProductivityValue(key, item)}
+                </dd>
+              </div>
+            ))}
+          </dl>
+        )}
+        {sections.map(([key, item]) => (
+          <section
+            key={key}
+            className="rounded-2xl border border-slate-100 bg-white p-4"
+          >
+            <h4 className="mb-3 text-xs font-bold text-slate-700">
+              {formatReportLabel(key)}
+            </h4>
+            <ProductivityDataView value={item} />
+          </section>
+        ))}
+      </div>
+    ) : (
+      <p className="text-xs text-slate-500">No productivity data available.</p>
+    );
+  }
+
+  return (
+    <span
+      className={`text-sm font-semibold ${
+        isNegativeProductivityValue(value)
+          ? "text-rose-600"
+          : "text-slate-700"
+      }`}
+    >
+      {formatProductivityValue("", value)}
+    </span>
+  );
 };
 
 const getCalendarEntries = (calendar) => {
@@ -548,7 +787,8 @@ const dashboardTabs = [
   { id: "assigned-tasks", label: "Assigned Tasks", icon: ListTodo },
   { id: "my-submissions", label: "My Submissions", icon: ClipboardList },
   { id: "tasks", label: "Daily Tasks", icon: CheckSquare },
-  { id: "client-projects", label: "Client Projects", icon: Building2 },
+  { id: "client-projects", label: "My Projects", icon: Building2 },
+  { id: "project-task-uploads", label: "Project Task Uploads", icon: UploadCloud },
   { id: "profile", label: "Profile & ID Card", icon: User },
   { id: "projects", label: "Total Projects", icon: Briefcase },
   { id: "hrms-reports", label: "HRMS Reports", icon: FileText },
@@ -562,6 +802,19 @@ const getInitialDashboardTab = () => {
   return dashboardTabs.some((tab) => tab.id === savedTab)
     ? savedTab
     : "dashboard";
+};
+
+const isNotificationRead = (notification) =>
+  notification.isRead === true ||
+  notification.is_read === true ||
+  notification.read === true ||
+  Boolean(notification.readAt) ||
+  Boolean(notification.read_at) ||
+  notification.status === "read";
+
+const normalizeUnreadCount = (value) => {
+  const count = Number(value);
+  return Number.isInteger(count) && count >= 0 ? count : null;
 };
 
 const Dashboard = () => {
@@ -621,11 +874,25 @@ const Dashboard = () => {
   const [yearlyReportError, setYearlyReportError] = useState("");
 
   const [clientProjects, setClientProjects] = useState([]);
+  const [totalClientProjects, setTotalClientProjects] = useState(0);
   const [clientProjectsLoading, setClientProjectsLoading] = useState(false);
+  const [clientProjectsError, setClientProjectsError] = useState("");
   const [submittingTaskId, setSubmittingTaskId] = useState(null);
   const [clientComment, setClientComment] = useState("");
   const [clientScreenshot, setClientScreenshot] = useState(null);
   const [modalImage, setModalImage] = useState(null);
+  const [notifications, setNotifications] = useState([]);
+  const [notificationsUnreadCount, setNotificationsUnreadCount] = useState(0);
+  const [notificationsLoading, setNotificationsLoading] = useState(false);
+  const [notificationsError, setNotificationsError] = useState("");
+  const [notificationsOpen, setNotificationsOpen] = useState(false);
+  const [markingNotificationId, setMarkingNotificationId] = useState("");
+  const [employeeProductivity, setEmployeeProductivity] = useState(null);
+  const [productivityPeriod, setProductivityPeriod] = useState("daily");
+  const [employeeProductivityLoading, setEmployeeProductivityLoading] =
+    useState(false);
+  const [employeeProductivityError, setEmployeeProductivityError] =
+    useState("");
 
   const [currentPage, setCurrentPage] = useState(1);
   const [itemsPerPage] = useState(5);
@@ -843,17 +1110,152 @@ const Dashboard = () => {
 
   const fetchClientProjects = async () => {
     setClientProjectsLoading(true);
+    setClientProjectsError("");
     try {
       const res = await getEmployeeAssignedProjects();
-      if (res?.success && Array.isArray(res?.data)) {
-        setClientProjects(res.data);
+      const projectData = res?.data?.data || res?.data || res;
+      const projects = Array.isArray(projectData)
+        ? projectData
+        : projectData?.projects ||
+          projectData?.clientProjects ||
+          projectData?.assignedProjects ||
+          projectData?.assignments ||
+          res?.projects ||
+          res?.clientProjects ||
+          res?.assignments;
+      if (res?.success !== false && Array.isArray(projects)) {
+        setClientProjects(projects);
+        const totalProjects = Number(
+          res?.totalProjects ??
+            res?.data?.totalProjects ??
+            projectData?.totalProjects,
+        );
+        setTotalClientProjects(
+          Number.isInteger(totalProjects) && totalProjects >= 0
+            ? totalProjects
+            : projects.length,
+        );
       } else {
-        setClientProjects([]);
+        throw new Error(res?.message || "Unexpected assigned projects response");
       }
     } catch (err) {
-      setClientProjects([]);
+      setClientProjectsError(
+        err.response?.data?.message ||
+          err.message ||
+          "Unable to load assigned projects.",
+      );
     } finally {
       setClientProjectsLoading(false);
+    }
+  };
+
+  const fetchEmployeeNotifications = async () => {
+    setNotificationsLoading(true);
+    setNotificationsError("");
+    try {
+      const res = await getEmployeeNotifications();
+      const items = Array.isArray(res?.data)
+        ? res.data
+        : res?.data?.notifications || res?.notifications;
+      if (res?.success !== false && Array.isArray(items)) {
+        setNotifications(items);
+        const apiUnreadCount = normalizeUnreadCount(
+          res?.unreadCount ??
+            res?.data?.unreadCount ??
+            res?.data?.data?.unreadCount,
+        );
+        setNotificationsUnreadCount(
+          apiUnreadCount ??
+            items.filter((notification) => !isNotificationRead(notification))
+              .length,
+        );
+      } else {
+        throw new Error(res?.message || "Unexpected notifications response");
+      }
+    } catch (err) {
+      setNotificationsError(
+        err.response?.data?.message ||
+          err.message ||
+          "Unable to load notifications.",
+      );
+    } finally {
+      setNotificationsLoading(false);
+    }
+  };
+
+  const fetchEmployeeProjectProductivity = async () => {
+    setEmployeeProductivityLoading(true);
+    setEmployeeProductivityError("");
+    try {
+      const response = await getEmployeeProjectUploadProductivity();
+      if (response?.success === false) {
+        throw new Error(
+          response.message || "Unable to load your productivity metrics.",
+        );
+      }
+      const data = response?.data ?? response;
+      const metrics =
+        data?.projectUploadProductivity ||
+        data?.productivity ||
+        data?.metrics ||
+        data;
+      if (
+        !metrics ||
+        typeof metrics !== "object" ||
+        (!Array.isArray(metrics) && !Object.keys(metrics).length)
+      ) {
+        throw new Error("Unexpected productivity response.");
+      }
+      setEmployeeProductivity(metrics);
+    } catch (error) {
+      setEmployeeProductivity(null);
+      setEmployeeProductivityError(
+        error.response?.data?.message ||
+          error.message ||
+          "Unable to load your productivity metrics.",
+      );
+    } finally {
+      setEmployeeProductivityLoading(false);
+    }
+  };
+
+  const handleMarkNotificationRead = async (notification) => {
+    const notificationId = notification?._id || notification?.id;
+    if (!notificationId || isNotificationRead(notification)) return;
+    setMarkingNotificationId(notificationId);
+    setNotificationsError("");
+    try {
+      const res = await markEmployeeNotificationRead(notificationId);
+      if (res?.success === false) {
+        throw new Error(res.message || "Unable to mark notification as read.");
+      }
+      const apiUnreadCount = normalizeUnreadCount(
+        res?.unreadCount ?? res?.data?.unreadCount,
+      );
+      setNotificationsUnreadCount((current) =>
+        apiUnreadCount ?? Math.max(0, current - 1),
+      );
+      setNotifications((current) =>
+        current.map((item) =>
+          (item._id || item.id) === notificationId
+            ? {
+                ...item,
+                isRead: true,
+                read: true,
+                status: "read",
+                readAt: item.readAt || new Date().toISOString(),
+              }
+            : item,
+        ),
+      );
+    } catch (err) {
+      setNotificationsError(
+        err.response?.data?.message ||
+          err.message ||
+          "Unable to mark notification as read.",
+      );
+    } finally {
+      setMarkingNotificationId("");
     }
   };
 
@@ -916,6 +1318,7 @@ const Dashboard = () => {
     fetchAssignedTasks();
     fetchSalary();
     fetchClientProjects();
+    fetchEmployeeNotifications();
 
     const interval = setInterval(() => {
       setWorkSeconds((prev) => prev + 1);
@@ -932,10 +1335,15 @@ const Dashboard = () => {
   useEffect(() => {
     if (activeTab === "salary") {
       fetchSalary();
-    } else if (activeTab === "client-projects") {
+    } else if (
+      activeTab === "client-projects" ||
+      activeTab === "project-task-uploads"
+    ) {
       fetchClientProjects();
     } else if (activeTab === "leave") {
       fetchLeaveHistory();
+    } else if (activeTab === "performance") {
+      fetchEmployeeProjectProductivity();
     }
   }, [activeTab]);
 
@@ -1335,6 +1743,11 @@ const Dashboard = () => {
       return submissionStatusFilter === "completed" ? completed : !completed;
     },
   );
+  const unreadNotificationsCount = notificationsUnreadCount;
+  const selectedProductivityPeriod = getProductivityPeriodData(
+    employeeProductivity,
+    productivityPeriod,
+  );
 
   const empName = employee?.name || "Rahul Sharma";
   const empDesignation = employee?.designation || "Full Stack Developer";
@@ -1487,6 +1900,148 @@ const Dashboard = () => {
         </div>
 
         <div className="flex items-center gap-4">
+          <div className="relative">
+            <button
+              type="button"
+              onClick={() => setNotificationsOpen((open) => !open)}
+              aria-label={`Notifications${unreadNotificationsCount ? `, ${unreadNotificationsCount} unread` : ""}`}
+              aria-expanded={notificationsOpen}
+              className="relative flex h-10 w-10 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 transition-colors hover:bg-slate-50"
+            >
+              <Bell className="h-4 w-4" />
+              {unreadNotificationsCount > 0 && (
+                <span className="absolute -right-1 -top-1 min-w-5 rounded-full bg-rose-500 px-1 text-center text-[10px] font-bold leading-5 text-white">
+                  {unreadNotificationsCount > 99
+                    ? "99+"
+                    : unreadNotificationsCount}
+                </span>
+              )}
+            </button>
+            {notificationsOpen && (
+              <section
+                aria-label="Employee notifications"
+                className="absolute right-0 top-full z-50 mt-2 w-[min(90vw,24rem)] overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xl"
+              >
+                <div className="flex items-center justify-between border-b border-slate-100 px-4 py-3">
+                  <div>
+                    <h2 className="text-sm font-bold text-slate-900">
+                      Notifications
+                    </h2>
+                    <p className="text-[11px] text-slate-500">
+                      {unreadNotificationsCount} unread
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={fetchEmployeeNotifications}
+                    disabled={notificationsLoading}
+                    aria-label="Refresh notifications"
+                    className="flex h-8 w-8 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 disabled:opacity-50"
+                  >
+                    <RefreshCw
+                      className={`h-4 w-4 ${notificationsLoading ? "animate-spin" : ""}`}
+                    />
+                  </button>
+                </div>
+                {notificationsError && (
+                  <div
+                    role="alert"
+                    className="mx-3 mt-3 flex items-center justify-between gap-3 rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs text-rose-700"
+                  >
+                    <span>{notificationsError}</span>
+                    <button
+                      type="button"
+                      onClick={fetchEmployeeNotifications}
+                      className="shrink-0 font-bold underline"
+                    >
+                      Retry
+                    </button>
+                  </div>
+                )}
+                <div className="max-h-[min(65vh,28rem)] overflow-y-auto p-2">
+                  {notificationsLoading && !notifications.length ? (
+                    <div className="flex items-center justify-center gap-2 p-8 text-xs text-slate-500">
+                      <Loader2 className="h-4 w-4 animate-spin text-sky-500" />
+                      Loading notifications...
+                    </div>
+                  ) : notifications.length ? (
+                    notifications.map((notification, index) => {
+                      const notificationId =
+                        notification._id || notification.id;
+                      const read = isNotificationRead(notification);
+                      const title =
+                        notification.title ||
+                        notification.message ||
+                        notification.body ||
+                        "Notification";
+                      const description =
+                        notification.title && notification.message
+                          ? notification.message
+                          : notification.description || notification.content;
+                      return (
+                        <article
+                          key={notificationId || index}
+                          className={`rounded-xl p-3 ${
+                            read ? "bg-white" : "bg-sky-50"
+                          }`}
+                        >
+                          <div className="flex items-start justify-between gap-3">
+                            <div className="min-w-0">
+                              <p className="text-xs font-bold text-slate-800">
+                                {notification.title || title}
+                              </p>
+                              {description && (
+                                <p className="mt-1 whitespace-pre-wrap text-xs leading-relaxed text-slate-600">
+                                  {description}
+                                </p>
+                              )}
+                              {(notification.createdAt ||
+                                notification.created_at ||
+                                notification.timestamp) && (
+                                <p className="mt-1.5 text-[10px] text-slate-400">
+                                  {formatIndiaDateTime(
+                                    notification.createdAt ||
+                                      notification.created_at ||
+                                      notification.timestamp,
+                                  )}
+                                </p>
+                              )}
+                            </div>
+                            {read ? (
+                              <span className="shrink-0 text-[10px] font-semibold text-slate-400">
+                                Read
+                              </span>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  handleMarkNotificationRead(notification)
+                                }
+                                disabled={
+                                  !notificationId ||
+                                  markingNotificationId === notificationId
+                                }
+                                className="shrink-0 text-[10px] font-bold text-sky-700 hover:text-sky-900 disabled:opacity-50"
+                              >
+                                {markingNotificationId === notificationId
+                                  ? "Saving..."
+                                  : "Mark read"}
+                              </button>
+                            )}
+                          </div>
+                        </article>
+                      );
+                    })
+                  ) : (
+                    <p className="p-8 text-center text-xs text-slate-500">
+                      No notifications yet.
+                    </p>
+                  )}
+                </div>
+              </section>
+            )}
+          </div>
+
           <div className="hidden sm:flex items-center gap-2 bg-slate-100/70 border border-slate-200/80 px-3.5 py-1.5 rounded-xl text-xs font-medium text-slate-600">
             <Clock className="h-3.5 w-3.5 text-sky-500" />
             <span>
@@ -2546,16 +3101,35 @@ const Dashboard = () => {
           {activeTab === "client-projects" && (
             <div className="space-y-6">
               <div>
-                <h2 className="text-xl font-bold text-slate-900">
-                  Assigned Client Projects & Week-Wise Schedule
-                </h2>
+                <div className="flex flex-wrap items-center gap-3">
+                  <h2 className="text-xl font-bold text-slate-900">
+                    My Projects
+                  </h2>
+                  <span className="rounded-full bg-sky-100 px-2.5 py-1 text-[10px] font-bold text-sky-700">
+                    {totalClientProjects} total
+                  </span>
+                </div>
                 <p className="text-xs text-slate-500 mt-0.5">
                   Review your assigned week and day-wise tasks and submit work
                   proofs.
                 </p>
               </div>
 
-              {clientProjectsLoading ? (
+              {clientProjectsError ? (
+                <div
+                  role="alert"
+                  className="flex items-center justify-between gap-3 rounded-2xl border border-rose-200 bg-rose-50 p-4 text-xs text-rose-700"
+                >
+                  <span>{clientProjectsError}</span>
+                  <button
+                    type="button"
+                    onClick={fetchClientProjects}
+                    className="shrink-0 rounded-lg bg-white px-3 py-2 font-bold text-rose-700 shadow-sm"
+                  >
+                    Try again
+                  </button>
+                </div>
+              ) : clientProjectsLoading ? (
                 <div className="py-20 flex justify-center">
                   <Loader2 className="h-6 w-6 animate-spin text-sky-500" />
                 </div>
@@ -2567,14 +3141,16 @@ const Dashboard = () => {
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                   {clientProjects.map((proj) => (
                     <div
-                      key={proj._id}
+                      key={proj._id || proj.clientProjectId?._id}
                       className="bg-white border border-slate-200 rounded-3xl p-6 shadow-sm space-y-5 flex flex-col justify-between"
                     >
                       <div className="space-y-3">
                         <div className="flex items-center justify-between">
                           <span className="text-[10px] font-extrabold uppercase px-2.5 py-1 bg-sky-100 text-sky-700 rounded-lg flex items-center gap-1.5">
                             <Building2 className="h-3 w-3" />
-                            {proj.clientName}
+                            {proj.clientProjectId?.clientName ||
+                              proj.clientName ||
+                              "Client"}
                           </span>
                           {proj.monthYear && (
                             <span className="text-[11px] font-mono text-slate-400">
@@ -2584,13 +3160,60 @@ const Dashboard = () => {
                         </div>
 
                         <h3 className="text-base font-extrabold text-slate-900">
-                          {proj.projectName}
+                          {proj.clientProjectId?.projectName ||
+                            proj.projectName ||
+                            "Project"}
                         </h3>
-                        {proj.description && (
+                        {(proj.clientProjectId?.description ||
+                          proj.description) && (
                           <p className="text-xs text-slate-600">
-                            {proj.description}
+                            {proj.clientProjectId?.description ||
+                              proj.description}
                           </p>
                         )}
+
+                        <div className="rounded-2xl border border-slate-100 bg-slate-50 p-3">
+                          <div className="flex items-center justify-between gap-3">
+                            <span className="text-[11px] font-semibold text-slate-500">
+                              Project team
+                            </span>
+                            <span className="text-xs font-bold text-slate-800">
+                              {proj.teamSize ??
+                                ((Array.isArray(proj.teamMembers)
+                                  ? proj.teamMembers.length
+                                  : 0) +
+                                  1)}{" "}
+                              members, including you
+                            </span>
+                          </div>
+                          {Array.isArray(proj.teamMembers) &&
+                          proj.teamMembers.length > 0 ? (
+                            <div className="mt-2 flex flex-wrap gap-1.5">
+                              {proj.teamMembers.map((member, index) => (
+                                <span
+                                  key={
+                                    member?._id ||
+                                    member?.id ||
+                                    member?.email ||
+                                    index
+                                  }
+                                  className="rounded-lg border border-slate-200 bg-white px-2 py-1 text-[10px] font-medium text-slate-600"
+                                >
+                                  {typeof member === "string"
+                                    ? member
+                                    : member?.name ||
+                                      member?.fullName ||
+                                      member?.email ||
+                                      "Team member"}
+                                </span>
+                              ))}
+                            </div>
+                          ) : (
+                            <p className="mt-1 text-[10px] text-slate-400">
+                              No other employees are assigned to this project.
+                            </p>
+                          )}
+                        </div>
 
                         <div className="pt-2 border-t border-slate-100 space-y-3">
                           <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wide">
@@ -2646,7 +3269,8 @@ const Dashboard = () => {
                                       onSubmit={(e) =>
                                         handleClientTaskSubmit(
                                           e,
-                                          proj._id,
+                                          proj.clientProjectId?._id ||
+                                            proj._id,
                                           t._id,
                                         )
                                       }
@@ -2688,6 +3312,11 @@ const Dashboard = () => {
                                 </div>
                               );
                             })}
+                            {!proj.tasks?.length && (
+                              <p className="text-xs text-slate-400">
+                                No task schedule is available for this project.
+                              </p>
+                            )}
                           </div>
                         </div>
 
@@ -2737,6 +3366,15 @@ const Dashboard = () => {
                 </div>
               )}
             </div>
+          )}
+
+          {activeTab === "project-task-uploads" && (
+            <ProjectTaskUploads
+              projects={clientProjects}
+              projectsLoading={clientProjectsLoading}
+              projectsError={clientProjectsError}
+              onRetryProjects={fetchClientProjects}
+            />
           )}
 
           {activeTab === "tasks" && (
@@ -3253,80 +3891,94 @@ const Dashboard = () => {
           )}
 
           {activeTab === "projects" && (
-            <div className="space-y-6">
-              <div>
-                <h2 className="text-xl font-bold text-slate-900">
-                  Assigned Projects
-                </h2>
-                <p className="text-xs text-slate-500 mt-1">
-                  Overview of active digital solutions
-                </p>
+            <section className="space-y-6">
+              <div className="flex flex-wrap items-end justify-between gap-3">
+                <div>
+                  <h2 className="text-xl font-bold text-slate-900">
+                    Total Projects
+                  </h2>
+                  <p className="mt-1 text-xs text-slate-500">
+                    Projects assigned to you and their team sizes.
+                  </p>
+                </div>
+                <div className="rounded-2xl border border-sky-100 bg-sky-50 px-4 py-2 text-sm font-bold text-sky-700">
+                  {totalClientProjects} projects
+                </div>
               </div>
 
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
-                {[
-                  {
-                    title: "Ecurve ERP Platform",
-                    status: "In Progress",
-                    progress: 78,
-                    team: 6,
-                    due: "15 Oct 2026",
-                  },
-                  {
-                    title: "Fintech Mobile App UI",
-                    status: "In Review",
-                    progress: 92,
-                    team: 4,
-                    due: "28 Sep 2026",
-                  },
-                  {
-                    title: "Cloud Data Pipeline",
-                    status: "Started",
-                    progress: 34,
-                    team: 5,
-                    due: "10 Nov 2026",
-                  },
-                ].map((proj, idx) => (
-                  <div
-                    key={idx}
-                    className="bg-white border border-slate-200 rounded-2xl p-5 shadow-sm space-y-4"
+              {clientProjectsError ? (
+                <div
+                  role="alert"
+                  className="flex items-center justify-between gap-3 rounded-2xl border border-rose-200 bg-rose-50 p-4 text-xs text-rose-700"
+                >
+                  <span>{clientProjectsError}</span>
+                  <button
+                    type="button"
+                    onClick={fetchClientProjects}
+                    className="shrink-0 rounded-lg bg-white px-3 py-2 font-bold text-rose-700 shadow-sm"
                   >
-                    <div className="flex justify-between items-start">
-                      <span className="text-[11px] font-bold text-sky-600 bg-sky-50 px-2.5 py-1 rounded-md">
-                        {proj.status}
-                      </span>
-                      <span className="text-xs font-semibold text-slate-400">
-                        Due: {proj.due}
-                      </span>
-                    </div>
-
-                    <h4 className="font-bold text-slate-900 text-sm">
-                      {proj.title}
-                    </h4>
-
-                    <div>
-                      <div className="flex justify-between text-xs font-semibold text-slate-600 mb-1">
-                        <span>Progress</span>
-                        <span>{proj.progress}%</span>
+                    Try again
+                  </button>
+                </div>
+              ) : clientProjectsLoading ? (
+                <div className="flex justify-center py-16">
+                  <Loader2 className="h-6 w-6 animate-spin text-sky-500" />
+                </div>
+              ) : clientProjects.length ? (
+                <div className="grid gap-4 md:grid-cols-2">
+                  {clientProjects.map((project, index) => (
+                    <article
+                      key={project._id || project.id || index}
+                      className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm"
+                    >
+                      <p className="text-[10px] font-bold uppercase tracking-wide text-sky-600">
+                        {project.clientProjectId?.clientName ||
+                          project.clientName ||
+                          "Assigned project"}
+                      </p>
+                      <h3 className="mt-1 font-bold text-slate-900">
+                        {project.clientProjectId?.projectName ||
+                          project.projectName ||
+                          project.name ||
+                          "Project"}
+                      </h3>
+                      <div className="mt-4 flex items-center justify-between border-t border-slate-100 pt-3 text-xs">
+                        <span className="text-slate-500">
+                          Team size, including you
+                        </span>
+                        <span className="font-bold text-slate-800">
+                          {project.teamSize ??
+                            ((Array.isArray(project.teamMembers)
+                              ? project.teamMembers.length
+                              : 0) +
+                              1)}
+                        </span>
                       </div>
-                      <div className="w-full h-2 bg-slate-100 rounded-full overflow-hidden">
-                        <div
-                          className="h-full bg-gradient-to-r from-sky-500 to-emerald-500 rounded-full"
-                          style={{ width: `${proj.progress}%` }}
-                        />
-                      </div>
-                    </div>
-
-                    <div className="pt-2 border-t border-slate-100 flex justify-between text-xs text-slate-500">
-                      <span>Team Members</span>
-                      <span className="font-bold text-slate-700">
-                        {proj.team} Active
-                      </span>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
+                      {Array.isArray(project.teamMembers) &&
+                        project.teamMembers.length > 0 && (
+                          <p className="mt-2 text-[11px] text-slate-500">
+                            Teammates:{" "}
+                            {project.teamMembers
+                              .map((member) =>
+                                typeof member === "string"
+                                  ? member
+                                  : member?.name ||
+                                    member?.fullName ||
+                                    member?.email ||
+                                    "Team member",
+                              )
+                              .join(", ")}
+                          </p>
+                        )}
+                    </article>
+                  ))}
+                </div>
+              ) : (
+                <div className="rounded-3xl border border-dashed border-slate-300 bg-white px-5 py-16 text-center text-xs text-slate-500">
+                  No assigned projects yet.
+                </div>
+              )}
+            </section>
           )}
 
           {activeTab === "hrms-reports" && (
@@ -3705,76 +4357,103 @@ const Dashboard = () => {
           )}
 
           {activeTab === "performance" && (
-            <div className="space-y-6">
-              <div>
-                <h2 className="text-xl font-bold text-slate-900">
-                  Performance Metrics
-                </h2>
-                <p className="text-xs text-slate-500 mt-1">
-                  Evaluation & Key Performance Indicators (KPIs)
-                </p>
+            <section className="space-y-6">
+              <div className="flex flex-wrap items-end justify-between gap-3">
+                <div>
+                  <p className="text-xs font-bold uppercase tracking-[0.18em] text-sky-600">
+                    Your activity
+                  </p>
+                  <h2 className="mt-1 text-2xl font-extrabold tracking-tight text-slate-900">
+                    Project Upload Productivity
+                  </h2>
+                  <p className="mt-1 text-xs text-slate-500">
+                    Personal productivity metrics for your project task uploads.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={fetchEmployeeProjectProductivity}
+                  disabled={employeeProductivityLoading}
+                  className="flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-50 disabled:opacity-50"
+                >
+                  <RefreshCw
+                    className={`h-4 w-4 ${employeeProductivityLoading ? "animate-spin" : ""}`}
+                  />
+                  Refresh
+                </button>
               </div>
 
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                <div className="bg-white border border-slate-200 rounded-2xl p-6 shadow-sm space-y-4">
-                  <h3 className="text-sm font-bold text-slate-800">
-                    Sprint Delivery Efficiency
-                  </h3>
-                  <div className="space-y-3 text-xs">
-                    <div>
-                      <div className="flex justify-between font-semibold mb-1 text-slate-700">
-                        <span>Code Quality Score</span>
-                        <span>96%</span>
-                      </div>
-                      <div className="h-2 bg-slate-100 rounded-full overflow-hidden">
-                        <div className="h-full bg-emerald-500 w-[96%]" />
-                      </div>
-                    </div>
-                    <div>
-                      <div className="flex justify-between font-semibold mb-1 text-slate-700">
-                        <span>Task Completion Rate</span>
-                        <span>88%</span>
-                      </div>
-                      <div className="h-2 bg-slate-100 rounded-full overflow-hidden">
-                        <div className="h-full bg-sky-500 w-[88%]" />
-                      </div>
-                    </div>
-                    <div>
-                      <div className="flex justify-between font-semibold mb-1 text-slate-700">
-                        <span>On-Time Attendance</span>
-                        <span>98%</span>
-                      </div>
-                      <div className="h-2 bg-slate-100 rounded-full overflow-hidden">
-                        <div className="h-full bg-indigo-500 w-[98%]" />
-                      </div>
-                    </div>
-                  </div>
+              {employeeProductivityError && (
+                <div
+                  role="alert"
+                  className="flex flex-col gap-3 rounded-2xl border border-rose-200 bg-rose-50 p-4 text-xs text-rose-700 sm:flex-row sm:items-center sm:justify-between"
+                >
+                  <span>{employeeProductivityError}</span>
+                  <button
+                    type="button"
+                    onClick={fetchEmployeeProjectProductivity}
+                    className="shrink-0 rounded-lg bg-white px-3 py-2 font-bold text-rose-700 shadow-sm"
+                  >
+                    Try again
+                  </button>
                 </div>
+              )}
 
-                <div className="bg-white border border-slate-200 rounded-2xl p-6 shadow-sm flex flex-col justify-between">
-                  <div>
-                    <h3 className="text-sm font-bold text-slate-800">
-                      Quarterly Appraisal Rating
-                    </h3>
-                    <div className="flex items-baseline gap-2 mt-4">
-                      <span className="text-4xl font-extrabold text-slate-900">
-                        4.8
-                      </span>
-                      <span className="text-sm text-slate-400 font-semibold">
-                        / 5.0 Star
-                      </span>
-                    </div>
-                    <p className="text-xs text-slate-500 mt-2">
-                      Ranked in Top 5% performance band across Ecurve Digital
-                      Engineering division.
-                    </p>
-                  </div>
-                  <div className="mt-4 p-3 bg-emerald-50 border border-emerald-100 rounded-xl text-xs text-emerald-700 font-medium">
-                    Eligibility for Annual Performance Bonus: Confirmed
-                  </div>
-                </div>
+              <div
+                className="flex w-fit max-w-full gap-1 overflow-x-auto rounded-xl border border-slate-200 bg-white p-1"
+              >
+                {[
+                  ["daily", "Daily / Day-wise"],
+                  ["weekly", "Weekly"],
+                  ["monthly", "Monthly"],
+                ].map(([period, label]) => (
+                  <button
+                    key={period}
+                    type="button"
+                    aria-pressed={productivityPeriod === period}
+                    onClick={() => setProductivityPeriod(period)}
+                    className={`whitespace-nowrap rounded-lg px-3 py-2 text-xs font-semibold transition-colors ${
+                      productivityPeriod === period
+                        ? "bg-sky-500 text-white shadow-sm"
+                        : "text-slate-600 hover:bg-slate-100"
+                    }`}
+                  >
+                    {label}
+                  </button>
+                ))}
               </div>
-            </div>
+
+              {employeeProductivityLoading ? (
+                <div className="flex items-center justify-center gap-2 rounded-3xl border border-slate-200 bg-white py-16 text-xs text-slate-500">
+                  <Loader2 className="h-5 w-5 animate-spin text-sky-500" />
+                  Loading your productivity...
+                </div>
+              ) : employeeProductivity &&
+                selectedProductivityPeriod !== undefined ? (
+                <div className="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
+                  <ProductivityDataView value={selectedProductivityPeriod} />
+                </div>
+              ) : employeeProductivity ? (
+                <div className="space-y-4 rounded-3xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
+                  <p className="text-sm text-slate-600">
+                    No {productivityPeriod} breakdown was found in the
+                    productivity response.
+                  </p>
+                  <details>
+                    <summary className="cursor-pointer text-xs font-bold text-sky-700">
+                      Show all metrics returned by the API
+                    </summary>
+                    <div className="mt-4">
+                      <ProductivityDataView value={employeeProductivity} />
+                    </div>
+                  </details>
+                </div>
+              ) : !employeeProductivityError ? (
+                <div className="rounded-3xl border border-dashed border-slate-300 bg-white px-5 py-14 text-center text-sm text-slate-500">
+                  No project upload productivity metrics available yet.
+                </div>
+              ) : null}
+            </section>
           )}
 
           {activeTab === "leave" && (

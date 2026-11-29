@@ -15,11 +15,6 @@ export const deleteActiveClientProject = async (id) => {
   return response.data;
 };
 
-export const getEmployeeAssignedProjects = async () => {
-  const response = await api.get("/active-clients/my-projects");
-  return response.data;
-};
-
 export const submitDailyResponsibility = async (formData) => {
   const response = await api.post("/active-clients/submit-daily", formData, {
     headers: { "Content-Type": "multipart/form-data" },

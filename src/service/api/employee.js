@@ -1,0 +1,47 @@
+import api from "../Interceptor/axios";
+
+export const getEmployeeAssignedProjects = async () => {
+  const response = await api.get("/employee/client-projects");
+  return response.data;
+};
+
+export const getEmployeeProjectTasks = async (assignmentId) => {
+  const response = await api.get(
+    `/employee/client-project-assignments/${encodeURIComponent(assignmentId)}/tasks`,
+  );
+  return response.data;
+};
+
+export const submitEmployeeProjectTask = async (
+  assignmentId,
+  { title, description, screenshot },
+) => {
+  const formData = new FormData();
+  formData.append("title", title);
+  formData.append("description", description);
+  if (screenshot) formData.append("screenshot", screenshot);
+
+  const response = await api.post(
+    `/employee/client-project-assignments/${encodeURIComponent(assignmentId)}/tasks`,
+    formData,
+    { headers: { "Content-Type": "multipart/form-data" } },
+  );
+  return response.data;
+};
+
+export const getEmployeeProjectUploadProductivity = async () => {
+  const response = await api.get("/employee/project-upload-productivity");
+  return response.data;
+};
+
+export const getEmployeeNotifications = async () => {
+  const response = await api.get("/employee/notifications");
+  return response.data;
+};
+
+export const markEmployeeNotificationRead = async (notificationId) => {
+  const response = await api.patch(
+    `/employee/notifications/${notificationId}/read`,
+  );
+  return response.data;
+};
