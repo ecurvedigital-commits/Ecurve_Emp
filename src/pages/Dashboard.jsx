@@ -57,6 +57,7 @@ import {
   getEmployeeNotifications,
   getEmployeeProjectUploadProductivity,
   markEmployeeNotificationRead,
+  getEmployeeExpenses,
   submitEmployeeExpense,
 } from "../service/api/employee";
 import ProjectTaskUploads from "./ProjectTaskUploads";
@@ -924,6 +925,10 @@ const Dashboard = () => {
     expenseDate: getIndiaDateString(),
   });
   const [expenseSubmitting, setExpenseSubmitting] = useState(false);
+  const [expenses, setExpenses] = useState([]);
+  const [expensesLoading, setExpensesLoading] = useState(false);
+  const [expensesError, setExpensesError] = useState("");
+  const [expenseMonth, setExpenseMonth] = useState("");
 
   const showNotification = (message, type = "success") => {
     setToast({ show: true, message, type });
@@ -1353,8 +1358,10 @@ const Dashboard = () => {
       fetchLeaveHistory();
     } else if (activeTab === "performance") {
       fetchEmployeeProjectProductivity();
+    } else if (activeTab === "expenses") {
+      fetchEmployeeExpenses(expenseMonth);
     }
-  }, [activeTab]);
+  }, [activeTab, expenseMonth]);
 
   useEffect(() => {
     if (activeTab === "hrms-reports") {
@@ -1693,6 +1700,55 @@ const Dashboard = () => {
     }
   };
 
+  async function fetchEmployeeExpenses(monthValue = "") {
+    setExpensesLoading(true);
+    setExpensesError("");
+    try {
+      const monthParts = monthValue ? monthValue.split("-") : [];
+      const response = await getEmployeeExpenses(
+        monthParts.length === 2
+          ? { year: monthParts[0], month: monthParts[1] }
+          : undefined,
+      );
+      const data = response?.data ?? response;
+      const items = [
+        Array.isArray(data) ? data : null,
+        data?.expenses,
+        data?.data,
+        response?.expenses,
+        response?.data?.expenses,
+        response?.data?.data?.expenses,
+      ].find(Array.isArray);
+
+      if (
+        response?.success === false ||
+        response?.data?.success === false ||
+        !items
+      ) {
+        throw new Error(
+          response?.message ||
+            response?.data?.message ||
+            "Unexpected expenses response.",
+        );
+      }
+
+      setExpenses(items);
+    } catch (error) {
+      setExpenses([]);
+      setExpensesError(
+        error.response?.data?.message ||
+          error.message ||
+          "Unable to load expenses.",
+      );
+    } finally {
+      setExpensesLoading(false);
+    }
+  }
+
+  const handleShowAllExpenses = () => {
+    setExpenseMonth("");
+  };
+
   const handleSubmitExpense = async (event) => {
     event.preventDefault();
     const title = expenseForm.title.trim();
@@ -1728,6 +1784,7 @@ const Dashboard = () => {
         response?.message ||
           "Expense submitted to your assigned active trainer(s) for approval.",
       );
+      await fetchEmployeeExpenses(expenseMonth);
     } catch (error) {
       showNotification(
         error.response?.data?.message ||
@@ -2400,6 +2457,145 @@ const Dashboard = () => {
                   {expenseSubmitting ? "Submitting..." : "Submit for approval"}
                 </button>
               </form>
+
+              <section className="space-y-4 rounded-3xl border border-slate-200 bg-white p-5 shadow-sm sm:p-7">
+                <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                  <div>
+                    <h2 className="text-lg font-bold text-slate-900">
+                      Expense history
+                    </h2>
+                    <p className="mt-1 text-xs text-slate-500">
+                      View purchase dates, amounts, and approval status.
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap items-end gap-2">
+                    <div>
+                      <label
+                        htmlFor="expense-month-filter"
+                        className="mb-1 block text-[11px] font-semibold text-slate-600"
+                      >
+                        Filter by month
+                      </label>
+                      <input
+                        id="expense-month-filter"
+                        type="month"
+                        value={expenseMonth}
+                        onChange={(event) =>
+                          setExpenseMonth(event.target.value)
+                        }
+                        className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-medium outline-none focus:border-sky-500"
+                      />
+                    </div>
+                    <button
+                      type="button"
+                      onClick={handleShowAllExpenses}
+                      disabled={expensesLoading || !expenseMonth}
+                      className="rounded-xl border border-slate-200 px-3.5 py-2.5 text-xs font-bold text-slate-600 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
+                    >
+                      Show all
+                    </button>
+                  </div>
+                </div>
+
+                {expensesError && (
+                  <div
+                    role="alert"
+                    className="flex flex-col gap-2 rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs text-rose-700 sm:flex-row sm:items-center sm:justify-between"
+                  >
+                    <span>{expensesError}</span>
+                    <button
+                      type="button"
+                      onClick={() => fetchEmployeeExpenses(expenseMonth)}
+                      className="shrink-0 rounded-lg bg-white px-3 py-2 font-bold text-rose-700 shadow-sm"
+                    >
+                      Try again
+                    </button>
+                  </div>
+                )}
+
+                {expensesLoading ? (
+                  <div className="flex items-center justify-center gap-2 py-10 text-xs text-slate-500">
+                    <Loader2 className="h-4 w-4 animate-spin text-sky-500" />
+                    Loading expenses...
+                  </div>
+                ) : expensesError ? null : expenses.length ? (
+                  <div className="divide-y divide-slate-100">
+                    {expenses.map((expense, index) => {
+                      const status = String(expense.status || "unknown").toLowerCase();
+                      const statusClass =
+                        status === "approved"
+                          ? "bg-emerald-50 text-emerald-700"
+                          : status === "rejected"
+                            ? "bg-rose-50 text-rose-700"
+                            : status === "pending"
+                              ? "bg-amber-50 text-amber-700"
+                              : "bg-slate-100 text-slate-600";
+                      const rawDate =
+                        expense.expenseDate || expense.purchaseDate || "";
+                      const [dateYear, dateMonth, dateDay] = rawDate
+                        .split("T")[0]
+                        .split("-")
+                        .map(Number);
+                      const date = new Date(
+                        dateYear,
+                        dateMonth - 1,
+                        dateDay,
+                      );
+                      const displayDate =
+                        dateYear && dateMonth && dateDay
+                          ? date.toLocaleDateString("en-IN", {
+                              day: "numeric",
+                              month: "short",
+                              year: "numeric",
+                            })
+                          : rawDate || "—";
+                      const amount = Number(expense.amount);
+                      const displayAmount = Number.isFinite(amount)
+                        ? new Intl.NumberFormat("en-IN", {
+                            style: "currency",
+                            currency: "INR",
+                          }).format(amount)
+                        : expense.amount || "—";
+
+                      return (
+                        <article
+                          key={
+                            expense._id ||
+                            expense.id ||
+                            `${expense.title || "expense"}-${rawDate}-${index}`
+                          }
+                          className="flex flex-col gap-2 py-4 sm:flex-row sm:items-center sm:justify-between"
+                        >
+                          <div>
+                            <h3 className="text-sm font-semibold text-slate-800">
+                              {expense.title || "Expense"}
+                            </h3>
+                            <p className="mt-1 flex items-center gap-1.5 text-xs text-slate-500">
+                              <Calendar className="h-3.5 w-3.5" />
+                              Purchased {displayDate}
+                            </p>
+                          </div>
+                          <div className="flex items-center justify-between gap-4 sm:justify-end">
+                            <span className="text-sm font-bold text-slate-900">
+                              {displayAmount}
+                            </span>
+                            <span
+                              className={`rounded-full px-2.5 py-1 text-[10px] font-bold capitalize ${statusClass}`}
+                            >
+                              {status}
+                            </span>
+                          </div>
+                        </article>
+                      );
+                    })}
+                  </div>
+                ) : (
+                  <p className="rounded-2xl border border-dashed border-slate-300 px-4 py-10 text-center text-sm text-slate-500">
+                    No expenses found
+                    {expenseMonth ? " for the selected month." : " yet."}
+                  </p>
+                )}
+              </section>
             </section>
           )}
 

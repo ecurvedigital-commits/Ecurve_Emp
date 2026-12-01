@@ -39,6 +39,13 @@ export const getEmployeeNotifications = async () => {
   return response.data;
 };
 
+export const getEmployeeExpenses = async ({ month, year } = {}) => {
+  const response = await api.get("/employee/expenses", {
+    params: month && year ? { month, year } : undefined,
+  });
+  return response.data;
+};
+
 export const submitEmployeeExpense = async ({
   title,
   amount,
