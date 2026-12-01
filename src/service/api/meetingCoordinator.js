@@ -17,11 +17,13 @@ export const getMeetingCoordinatorDashboard = async (month) => {
 
 export const getMeetingCoordinatorApprovedLeads = async ({
   month,
+  status,
   meetingStatus,
 } = {}) => {
   const response = await api.get("/meeting-coordinator/approved-leads", {
     params: {
       ...(month ? { month } : {}),
+      ...(status && status !== "all" ? { status } : {}),
       ...(meetingStatus ? { meetingStatus } : {}),
     },
   });

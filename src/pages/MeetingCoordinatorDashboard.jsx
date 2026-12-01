@@ -132,7 +132,7 @@ const unwrapApprovedLeads = (response) => {
     throw new Error(
       response?.message ||
         response?.data?.message ||
-        "Unexpected approved leads response.",
+        "Unexpected lead submissions response.",
     );
   }
   return leads;
@@ -311,6 +311,17 @@ const getMeetingStatusStyle = (status) => {
   return "bg-amber-50 text-amber-700";
 };
 
+const getSubmissionStatus = (lead) =>
+  String(lead?.submissionStatus || lead?.status || "").toLowerCase();
+
+const isApprovedLead = (lead) => getSubmissionStatus(lead) === "approved";
+
+const getSubmissionStatusStyle = (status) => {
+  if (status === "approved") return "bg-emerald-50 text-emerald-700";
+  if (status === "rejected") return "bg-rose-50 text-rose-700";
+  return "bg-amber-50 text-amber-700";
+};
+
 const MeetingCoordinatorDashboard = () => {
   const navigate = useNavigate();
   const screenshotInputRef = useRef(null);
@@ -322,6 +333,7 @@ const MeetingCoordinatorDashboard = () => {
   const [tasks, setTasks] = useState([]);
   const [approvedLeads, setApprovedLeads] = useState([]);
   const [taskStatusFilter, setTaskStatusFilter] = useState("all");
+  const [submissionStatusFilter, setSubmissionStatusFilter] = useState("all");
   const [meetingStatusFilter, setMeetingStatusFilter] = useState("all");
   const [approvedLeadsPage, setApprovedLeadsPage] = useState(1);
   const [loading, setLoading] = useState(true);
@@ -429,6 +441,7 @@ const MeetingCoordinatorDashboard = () => {
     let active = true;
     getMeetingCoordinatorApprovedLeads({
       month,
+      status: submissionStatusFilter,
       meetingStatus:
         meetingStatusFilter === "all" || meetingStatusFilter === "pending"
           ? undefined
@@ -436,7 +449,7 @@ const MeetingCoordinatorDashboard = () => {
     })
       .then((response) => {
         if (!active) return;
-        const leads = unwrapApprovedLeads(response);
+      const leads = unwrapApprovedLeads(response);
         setApprovedLeads(
           meetingStatusFilter === "pending"
             ? leads.filter((lead) => !lead.meetingStatus)
@@ -450,7 +463,7 @@ const MeetingCoordinatorDashboard = () => {
         setApprovedLeadsError(
           error.response?.data?.message ||
             error.message ||
-            "Unable to load approved leads.",
+            "Unable to load lead submissions.",
         );
       })
       .finally(() => {
@@ -460,7 +473,7 @@ const MeetingCoordinatorDashboard = () => {
     return () => {
       active = false;
     };
-  }, [month, refreshKey, meetingStatusFilter]);
+  }, [month, refreshKey, submissionStatusFilter, meetingStatusFilter]);
 
   const metrics = useMemo(
     () => getDashboardMetrics(dashboard, taskSummary),
@@ -547,9 +560,23 @@ const MeetingCoordinatorDashboard = () => {
     setApprovedLeadsError("");
   };
 
+  const handleSubmissionStatusFilterChange = (event) => {
+    setSubmissionStatusFilter(event.target.value);
+    setApprovedLeadsPage(1);
+    setApprovedLeadsLoading(true);
+    setApprovedLeadsError("");
+  };
+
   const handleLeadMeetingStatusUpdate = async (event, lead) => {
     event.preventDefault();
     const leadId = lead._id;
+    if (!isApprovedLead(lead)) {
+      setLeadUpdateErrors((current) => ({
+        ...current,
+        [leadId]: "Meeting status can only be updated for approved leads.",
+      }));
+      return;
+    }
     const meetingStatus =
       leadMeetingStatusById[leadId] || lead.meetingStatus || "";
     const leadScreenshot = leadScreenshotById[leadId];
@@ -644,6 +671,7 @@ const MeetingCoordinatorDashboard = () => {
 
   const handleLeadScreenshotReplace = async (lead) => {
     const leadId = lead._id;
+    if (!isApprovedLead(lead)) return;
     const screenshotFile = leadReplacementScreenshotById[leadId];
     setScreenshotActionErrors((current) => ({ ...current, [leadId]: "" }));
     setScreenshotActionMessages((current) => ({ ...current, [leadId]: "" }));
@@ -717,6 +745,7 @@ const MeetingCoordinatorDashboard = () => {
 
   const handleLeadScreenshotRemove = async (lead) => {
     const leadId = lead._id;
+    if (!isApprovedLead(lead)) return;
     if (!lead.meetingStatusScreenshotUrl) return;
     if (
       !window.confirm(
@@ -1081,35 +1110,53 @@ const MeetingCoordinatorDashboard = () => {
           <div className="flex flex-col gap-3 border-b border-slate-100 px-5 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-6">
             <div>
               <h2 className="font-bold text-slate-900">
-                Trainer-approved leads
+                Lead generator submissions
               </h2>
               <p className="mt-1 text-xs text-slate-500">
-                Update the meeting outcome and optionally attach a screenshot.
+                Review all submissions and update meeting outcomes for approved leads.
               </p>
             </div>
-            <label className="flex items-center gap-2">
-              <span className="text-xs font-semibold text-slate-500">
-                Meeting status
-              </span>
-              <select
-                value={meetingStatusFilter}
-                onChange={handleMeetingStatusFilterChange}
-                aria-label="Filter approved leads by meeting status"
-                className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-700 outline-none focus:border-indigo-500 focus:ring-4 focus:ring-indigo-500/10"
-              >
-                <option value="all">All statuses</option>
-                <option value="pending">Pending</option>
-                <option value="in_discussion">In discussion</option>
-                <option value="successful">Successful</option>
-                <option value="rejected">Rejected</option>
-              </select>
-            </label>
+            <div className="flex flex-wrap gap-3">
+              <label className="flex items-center gap-2">
+                <span className="text-xs font-semibold text-slate-500">
+                  Submission
+                </span>
+                <select
+                  value={submissionStatusFilter}
+                  onChange={handleSubmissionStatusFilterChange}
+                  aria-label="Filter submissions by status"
+                  className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-700 outline-none focus:border-indigo-500 focus:ring-4 focus:ring-indigo-500/10"
+                >
+                  <option value="all">All statuses</option>
+                  <option value="pending">Pending</option>
+                  <option value="approved">Approved</option>
+                  <option value="rejected">Rejected</option>
+                </select>
+              </label>
+              <label className="flex items-center gap-2">
+                <span className="text-xs font-semibold text-slate-500">
+                  Meeting status
+                </span>
+                <select
+                  value={meetingStatusFilter}
+                  onChange={handleMeetingStatusFilterChange}
+                  aria-label="Filter leads by meeting status"
+                  className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-700 outline-none focus:border-indigo-500 focus:ring-4 focus:ring-indigo-500/10"
+                >
+                  <option value="all">All statuses</option>
+                  <option value="pending">Pending</option>
+                  <option value="in_discussion">In discussion</option>
+                  <option value="successful">Successful</option>
+                  <option value="rejected">Rejected</option>
+                </select>
+              </label>
+            </div>
           </div>
           <div className="p-5 sm:p-6">
             {approvedLeadsLoading ? (
               <div className="flex min-h-32 items-center justify-center gap-2 text-sm text-slate-500">
                 <Loader2 className="h-4 w-4 animate-spin text-indigo-600" />
-                Loading approved leads...
+                Loading submissions...
               </div>
             ) : approvedLeadsError ? (
               <div
@@ -1141,16 +1188,16 @@ const MeetingCoordinatorDashboard = () => {
                       <div className="flex flex-wrap items-start justify-between gap-3">
                         <div className="min-w-0">
                           <h3 className="break-words text-sm font-bold text-slate-900">
-                            {lead.title || "Approved lead"}
+                            {lead.title || "Lead submission"}
                           </h3>
                           <p className="mt-1 text-[11px] text-slate-500">
                             Lead ID: {leadId}
                           </p>
                         </div>
                         <span
-                          className="rounded-full bg-emerald-50 px-2.5 py-1 text-[10px] font-bold text-emerald-700"
+                          className={`rounded-full px-2.5 py-1 text-[10px] font-bold ${getSubmissionStatusStyle(getSubmissionStatus(lead))}`}
                         >
-                          {getMeetingStatusLabel(lead.status)}
+                          {getMeetingStatusLabel(getSubmissionStatus(lead))}
                         </span>
                       </div>
 
@@ -1197,7 +1244,7 @@ const MeetingCoordinatorDashboard = () => {
                       <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500">
                         {trainerReviewer && (
                           <span>
-                            Approved by{" "}
+                            Reviewed by{" "}
                             <span className="font-semibold text-slate-700">
                               {trainerReviewer.name ||
                                 trainerReviewer.email ||
@@ -1231,6 +1278,8 @@ const MeetingCoordinatorDashboard = () => {
                         </p>
                       )}
 
+                      {isApprovedLead(lead) ? (
+                        <>
                       <div className="mt-4 rounded-xl border border-indigo-100 bg-indigo-50/60 p-3">
                         <div className="flex flex-wrap items-center justify-between gap-2">
                           <p className="text-[10px] font-bold uppercase tracking-wide text-indigo-800">
@@ -1411,6 +1460,12 @@ const MeetingCoordinatorDashboard = () => {
                           Save meeting status
                         </button>
                       </form>
+                        </>
+                      ) : (
+                        <p className="mt-4 rounded-xl border border-slate-200 bg-white p-3 text-xs text-slate-500">
+                          Meeting outcome updates are available only for approved submissions.
+                        </p>
+                      )}
                     </article>
                   );
                   })}
@@ -1468,7 +1523,7 @@ const MeetingCoordinatorDashboard = () => {
               <div className="rounded-2xl border border-dashed border-slate-200 px-4 py-10 text-center">
                 <ClipboardList className="mx-auto h-8 w-8 text-slate-300" />
                 <p className="mt-3 text-sm font-semibold text-slate-700">
-                  No approved leads for this filter
+                  No submissions for this filter
                 </p>
               </div>
             )}
