@@ -35,7 +35,7 @@ const getLoginPath = (accountType) =>
           ? "/meeting-coordinator-login"
           : accountType === "lead_generator"
             ? "/lead-generator-login"
-          : "/login";
+            : "/login";
 
 const ProtectedRoute = ({ children, accountType = "employee" }) => {
   const token = localStorage.getItem("token");
@@ -64,8 +64,7 @@ const PublicRoute = ({ children }) => {
 
 function App() {
   return (
-    // basename="/erp" add kiya hai
-    <BrowserRouter basename="/erp">
+    <BrowserRouter>
       <Routes>
         <Route path="/" element={<Navigate to="/login" replace />} />
 
