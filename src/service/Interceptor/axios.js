@@ -2,7 +2,8 @@ import axios from "axios";
 
 const api = axios.create({
   baseURL:
-    import.meta.env.VITE_API_BASE_URL || "https://ecurve-repo.onrender.com/api",
+    import.meta.env.VITE_API_BASE_URL ||
+    "https://touching-lavender-stingray-05.hostingersite.com/api",
   timeout: 10000,
   headers: {
     "Content-Type": "application/json",
@@ -44,7 +45,7 @@ api.interceptors.response.use(
                 ? "meeting-coordinator-login"
                 : accountType === "lead_generator"
                   ? "lead-generator-login"
-            : "login";
+                  : "login";
       window.location.href = `${import.meta.env.BASE_URL}${loginPath}`;
     }
     return Promise.reject(error);

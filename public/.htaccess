@@ -1,0 +1,9 @@
+RewriteEngine On
+
+# Keep real files and directories (assets, images, and API paths) accessible.
+RewriteCond %{REQUEST_FILENAME} -f [OR]
+RewriteCond %{REQUEST_FILENAME} -d
+RewriteRule ^ - [L]
+
+# Send React Router paths to index.html.
+RewriteRule ^ index.html [L]
