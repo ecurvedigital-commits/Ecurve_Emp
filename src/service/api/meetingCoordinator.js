@@ -30,6 +30,22 @@ export const getMeetingCoordinatorApprovedLeads = async ({
   return response.data;
 };
 
+export const getMeetingCoordinatorLeadGeneratorSubmissions = async ({
+  month,
+  status,
+} = {}) => {
+  const response = await api.get(
+    "/meeting-coordinator/lead-generator-submissions",
+    {
+      params: {
+        ...(month ? { month } : {}),
+        ...(status && status !== "all" ? { status } : {}),
+      },
+    },
+  );
+  return response.data;
+};
+
 export const updateMeetingCoordinatorLeadStatus = async ({
   leadId,
   meetingStatus,

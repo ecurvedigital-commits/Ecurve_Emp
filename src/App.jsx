@@ -1,4 +1,4 @@
-import { HashRouter as BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
+import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
 import Login from "./pages/Login";
 import PunchIn from "./pages/PunchIn";
 import Dashboard from "./pages/Dashboard";
@@ -64,7 +64,7 @@ const PublicRoute = ({ children }) => {
 
 function App() {
   return (
-    <BrowserRouter>
+    <BrowserRouter basename={import.meta.env.BASE_URL.replace(/\/+$/, "")}>
       <Routes>
         <Route path="/" element={<Navigate to="/login" replace />} />
 

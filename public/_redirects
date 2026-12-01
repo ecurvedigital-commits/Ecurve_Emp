@@ -1,1 +1,6 @@
+/erp/assets/*    /assets/:splat   200
+/erp/favicon.svg    /favicon.svg   200
+/erp    /index.html   200
+/erp/*    /index.html   200
+/    /erp   302
 /*    /index.html   200

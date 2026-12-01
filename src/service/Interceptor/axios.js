@@ -46,7 +46,8 @@ api.interceptors.response.use(
                 : accountType === "lead_generator"
                   ? "lead-generator-login"
                   : "login";
-      window.location.href = `${import.meta.env.BASE_URL}${loginPath}`;
+      const basePath = import.meta.env.BASE_URL.replace(/\/+$/, "");
+      window.location.href = `${basePath}/${loginPath}`;
     }
     return Promise.reject(error);
   },

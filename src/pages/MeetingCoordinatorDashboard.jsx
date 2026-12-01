@@ -20,8 +20,8 @@ import {
 } from "lucide-react";
 import logo from "../assets/logo.png";
 import {
-  getMeetingCoordinatorApprovedLeads,
   getMeetingCoordinatorDashboard,
+  getMeetingCoordinatorLeadGeneratorSubmissions,
   getMeetingCoordinatorTasks,
   getMeetingCoordinatorTaskSummary,
   submitMeetingCoordinatorTask,
@@ -30,7 +30,7 @@ import {
   updateMeetingCoordinatorLeadStatus,
 } from "../service/api/meetingCoordinator";
 
-const APPROVED_LEADS_PAGE_SIZE = 6;
+const LEAD_SUBMISSIONS_PAGE_SIZE = 6;
 
 const getIndiaDateString = () => {
   const parts = new Intl.DateTimeFormat("en-CA", {
@@ -119,11 +119,23 @@ const unwrapTasks = (response) => {
   return tasks;
 };
 
-const unwrapApprovedLeads = (response) => {
-  const leads =
-    response?.leads ||
-    response?.data?.leads ||
-    response?.data?.data?.leads;
+const unwrapLeadGeneratorSubmissions = (response) => {
+  const data = response?.data ?? response;
+  const leads = [
+    Array.isArray(data) ? data : null,
+    data?.submissions,
+    data?.leadGeneratorSubmissions,
+    data?.leads,
+    data?.data,
+    data?.data?.submissions,
+    data?.data?.leadGeneratorSubmissions,
+    data?.data?.leads,
+    response?.submissions,
+    response?.leadGeneratorSubmissions,
+    response?.leads,
+    response?.data?.submissions,
+    response?.data?.data?.submissions,
+  ].find(Array.isArray);
   if (
     response?.success === false ||
     response?.data?.success === false ||
@@ -132,7 +144,7 @@ const unwrapApprovedLeads = (response) => {
     throw new Error(
       response?.message ||
         response?.data?.message ||
-        "Unexpected lead submissions response.",
+        "Unexpected lead generator submissions response.",
     );
   }
   return leads;
@@ -312,7 +324,13 @@ const getMeetingStatusStyle = (status) => {
 };
 
 const getSubmissionStatus = (lead) =>
-  String(lead?.submissionStatus || lead?.status || "").toLowerCase();
+  String(
+    lead?.trainerReviewStatus ||
+      lead?.reviewStatus ||
+      lead?.submissionStatus ||
+      lead?.status ||
+      "",
+  ).toLowerCase();
 
 const isApprovedLead = (lead) => getSubmissionStatus(lead) === "approved";
 
@@ -331,19 +349,20 @@ const MeetingCoordinatorDashboard = () => {
   const [dashboard, setDashboard] = useState(null);
   const [taskSummary, setTaskSummary] = useState(null);
   const [tasks, setTasks] = useState([]);
-  const [approvedLeads, setApprovedLeads] = useState([]);
+  const [leadSubmissions, setLeadSubmissions] = useState([]);
   const [taskStatusFilter, setTaskStatusFilter] = useState("all");
   const [submissionStatusFilter, setSubmissionStatusFilter] = useState("all");
+  const [submissionMonth, setSubmissionMonth] = useState("");
   const [meetingStatusFilter, setMeetingStatusFilter] = useState("all");
-  const [approvedLeadsPage, setApprovedLeadsPage] = useState(1);
+  const [leadSubmissionsPage, setLeadSubmissionsPage] = useState(1);
   const [loading, setLoading] = useState(true);
   const [taskSummaryLoading, setTaskSummaryLoading] = useState(true);
   const [tasksLoading, setTasksLoading] = useState(true);
-  const [approvedLeadsLoading, setApprovedLeadsLoading] = useState(true);
+  const [leadSubmissionsLoading, setLeadSubmissionsLoading] = useState(true);
   const [dashboardError, setDashboardError] = useState("");
   const [taskSummaryError, setTaskSummaryError] = useState("");
   const [tasksError, setTasksError] = useState("");
-  const [approvedLeadsError, setApprovedLeadsError] = useState("");
+  const [leadSubmissionsError, setLeadSubmissionsError] = useState("");
   const [leadMeetingStatusById, setLeadMeetingStatusById] = useState({});
   const [leadScreenshotById, setLeadScreenshotById] = useState({});
   const [leadReplacementScreenshotById, setLeadReplacementScreenshotById] =
@@ -439,41 +458,41 @@ const MeetingCoordinatorDashboard = () => {
 
   useEffect(() => {
     let active = true;
-    getMeetingCoordinatorApprovedLeads({
-      month,
+    getMeetingCoordinatorLeadGeneratorSubmissions({
+      month: submissionMonth,
       status: submissionStatusFilter,
-      meetingStatus:
-        meetingStatusFilter === "all" || meetingStatusFilter === "pending"
-          ? undefined
-          : meetingStatusFilter,
     })
       .then((response) => {
         if (!active) return;
-      const leads = unwrapApprovedLeads(response);
-        setApprovedLeads(
-          meetingStatusFilter === "pending"
-            ? leads.filter((lead) => !lead.meetingStatus)
-            : leads,
+        const leads = unwrapLeadGeneratorSubmissions(response);
+        setLeadSubmissions(
+          meetingStatusFilter === "all"
+            ? leads
+            : meetingStatusFilter === "pending"
+              ? leads.filter((lead) => !lead.meetingStatus)
+              : leads.filter(
+                  (lead) => lead.meetingStatus === meetingStatusFilter,
+                ),
         );
-        setApprovedLeadsError("");
+        setLeadSubmissionsError("");
       })
       .catch((error) => {
         if (!active) return;
-        setApprovedLeads([]);
-        setApprovedLeadsError(
+        setLeadSubmissions([]);
+        setLeadSubmissionsError(
           error.response?.data?.message ||
             error.message ||
-            "Unable to load lead submissions.",
+            "Unable to load lead generator submissions.",
         );
       })
       .finally(() => {
-        if (active) setApprovedLeadsLoading(false);
+        if (active) setLeadSubmissionsLoading(false);
       });
 
     return () => {
       active = false;
     };
-  }, [month, refreshKey, submissionStatusFilter, meetingStatusFilter]);
+  }, [refreshKey, submissionMonth, submissionStatusFilter, meetingStatusFilter]);
 
   const metrics = useMemo(
     () => getDashboardMetrics(dashboard, taskSummary),
@@ -489,17 +508,17 @@ const MeetingCoordinatorDashboard = () => {
     [taskSummary],
   );
   const metricsLoading = loading || taskSummaryLoading;
-  const approvedLeadsPageCount = Math.max(
+  const leadSubmissionsPageCount = Math.max(
     1,
-    Math.ceil(approvedLeads.length / APPROVED_LEADS_PAGE_SIZE),
+    Math.ceil(leadSubmissions.length / LEAD_SUBMISSIONS_PAGE_SIZE),
   );
-  const currentApprovedLeadsPage = Math.min(
-    approvedLeadsPage,
-    approvedLeadsPageCount,
+  const currentSubmissionsPage = Math.min(
+    leadSubmissionsPage,
+    leadSubmissionsPageCount,
   );
-  const visibleApprovedLeads = approvedLeads.slice(
-    (currentApprovedLeadsPage - 1) * APPROVED_LEADS_PAGE_SIZE,
-    currentApprovedLeadsPage * APPROVED_LEADS_PAGE_SIZE,
+  const visibleLeadSubmissions = leadSubmissions.slice(
+    (currentSubmissionsPage - 1) * LEAD_SUBMISSIONS_PAGE_SIZE,
+    currentSubmissionsPage * LEAD_SUBMISSIONS_PAGE_SIZE,
   );
   const salary = useMemo(() => getSalaryDetails(dashboard), [dashboard]);
   const coordinatorName =
@@ -520,30 +539,26 @@ const MeetingCoordinatorDashboard = () => {
     const value = event.target.value;
     if (!value) return;
     setMonth(value);
-    setApprovedLeadsPage(1);
     setDashboard(null);
     setTaskSummary(null);
     setTasks([]);
-    setApprovedLeads([]);
     setDashboardError("");
     setTaskSummaryError("");
     setTasksError("");
-    setApprovedLeadsError("");
     setLoading(true);
     setTaskSummaryLoading(true);
     setTasksLoading(true);
-    setApprovedLeadsLoading(true);
   };
 
   const handleRefresh = () => {
     setLoading(true);
     setTaskSummaryLoading(true);
     setTasksLoading(true);
-    setApprovedLeadsLoading(true);
+    setLeadSubmissionsLoading(true);
     setDashboardError("");
     setTaskSummaryError("");
     setTasksError("");
-    setApprovedLeadsError("");
+    setLeadSubmissionsError("");
     setRefreshKey((current) => current + 1);
   };
 
@@ -555,16 +570,23 @@ const MeetingCoordinatorDashboard = () => {
 
   const handleMeetingStatusFilterChange = (event) => {
     setMeetingStatusFilter(event.target.value);
-    setApprovedLeadsPage(1);
-    setApprovedLeadsLoading(true);
-    setApprovedLeadsError("");
+    setLeadSubmissionsPage(1);
+    setLeadSubmissionsLoading(true);
+    setLeadSubmissionsError("");
   };
 
   const handleSubmissionStatusFilterChange = (event) => {
     setSubmissionStatusFilter(event.target.value);
-    setApprovedLeadsPage(1);
-    setApprovedLeadsLoading(true);
-    setApprovedLeadsError("");
+    setLeadSubmissionsPage(1);
+    setLeadSubmissionsLoading(true);
+    setLeadSubmissionsError("");
+  };
+
+  const handleClearSubmissionMonth = () => {
+    setSubmissionMonth("");
+    setLeadSubmissionsPage(1);
+    setLeadSubmissionsLoading(true);
+    setLeadSubmissionsError("");
   };
 
   const handleLeadMeetingStatusUpdate = async (event, lead) => {
@@ -618,7 +640,7 @@ const MeetingCoordinatorDashboard = () => {
         throw new Error("Unexpected meeting status update response.");
       }
 
-      setApprovedLeads((current) =>
+      setLeadSubmissions((current) =>
         current
           .map((item) =>
             item._id === leadId
@@ -706,7 +728,7 @@ const MeetingCoordinatorDashboard = () => {
       ) {
         throw new Error("Unexpected screenshot replacement response.");
       }
-      setApprovedLeads((current) =>
+      setLeadSubmissions((current) =>
         current.map((item) =>
           item._id === leadId
             ? {
@@ -776,7 +798,7 @@ const MeetingCoordinatorDashboard = () => {
       ) {
         throw new Error("Unexpected screenshot removal response.");
       }
-      setApprovedLeads((current) =>
+      setLeadSubmissions((current) =>
         current.map((item) =>
           item._id === leadId
             ? {
@@ -853,15 +875,12 @@ const MeetingCoordinatorDashboard = () => {
         setDashboard(null);
         setTaskSummary(null);
         setTasks([]);
-        setApprovedLeads([]);
         setDashboardError("");
         setTaskSummaryError("");
         setTasksError("");
-        setApprovedLeadsError("");
         setLoading(true);
         setTaskSummaryLoading(true);
         setTasksLoading(true);
-        setApprovedLeadsLoading(true);
       } else {
         handleRefresh();
       }
@@ -1113,18 +1132,44 @@ const MeetingCoordinatorDashboard = () => {
                 Lead generator submissions
               </h2>
               <p className="mt-1 text-xs text-slate-500">
-                Review all submissions and update meeting outcomes for approved leads.
+                Review trainer decisions for all submissions and update meeting
+                outcomes for approved leads.
               </p>
             </div>
             <div className="flex flex-wrap gap-3">
               <label className="flex items-center gap-2">
                 <span className="text-xs font-semibold text-slate-500">
-                  Submission
+                  Month
+                </span>
+                <input
+                  type="month"
+                  value={submissionMonth}
+                  onChange={(event) => {
+                    setSubmissionMonth(event.target.value);
+                    setLeadSubmissionsPage(1);
+                    setLeadSubmissionsLoading(true);
+                    setLeadSubmissionsError("");
+                  }}
+                  aria-label="Filter submissions by month"
+                  className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-700 outline-none focus:border-indigo-500 focus:ring-4 focus:ring-indigo-500/10"
+                />
+              </label>
+              <button
+                type="button"
+                onClick={handleClearSubmissionMonth}
+                disabled={!submissionMonth}
+                className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-600 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                All months
+              </button>
+              <label className="flex items-center gap-2">
+                <span className="text-xs font-semibold text-slate-500">
+                  Trainer review
                 </span>
                 <select
                   value={submissionStatusFilter}
                   onChange={handleSubmissionStatusFilterChange}
-                  aria-label="Filter submissions by status"
+                  aria-label="Filter by trainer review status"
                   className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-700 outline-none focus:border-indigo-500 focus:ring-4 focus:ring-indigo-500/10"
                 >
                   <option value="all">All statuses</option>
@@ -1153,23 +1198,23 @@ const MeetingCoordinatorDashboard = () => {
             </div>
           </div>
           <div className="p-5 sm:p-6">
-            {approvedLeadsLoading ? (
+            {leadSubmissionsLoading ? (
               <div className="flex min-h-32 items-center justify-center gap-2 text-sm text-slate-500">
                 <Loader2 className="h-4 w-4 animate-spin text-indigo-600" />
                 Loading submissions...
               </div>
-            ) : approvedLeadsError ? (
+            ) : leadSubmissionsError ? (
               <div
                 role="alert"
                 className="flex items-start gap-2 rounded-2xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-700"
               >
                 <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
-                <span>{approvedLeadsError}</span>
+                <span>{leadSubmissionsError}</span>
               </div>
-            ) : approvedLeads.length ? (
+            ) : leadSubmissions.length ? (
               <>
                 <div className="grid gap-4 lg:grid-cols-2">
-                  {visibleApprovedLeads.map((lead) => {
+                  {visibleLeadSubmissions.map((lead) => {
                   const leadId = lead._id;
                   const meetingStatus =
                     leadMeetingStatusById[leadId] ??
@@ -1177,7 +1222,24 @@ const MeetingCoordinatorDashboard = () => {
                     "";
                   const selectedScreenshot = leadScreenshotById[leadId];
                   const leadGenerator =
-                    lead.leadGeneratorId || lead.leadGenerator || {};
+                    (lead.leadGeneratorId &&
+                    typeof lead.leadGeneratorId === "object"
+                      ? lead.leadGeneratorId
+                      : null) ||
+                    (lead.leadGenerator &&
+                    typeof lead.leadGenerator === "object"
+                      ? lead.leadGenerator
+                      : {});
+                  const leadGeneratorName =
+                    lead.leadGeneratorName ||
+                    (typeof lead.leadGenerator === "string"
+                      ? lead.leadGenerator
+                      : "") ||
+                    leadGenerator.name ||
+                    leadGenerator.fullName ||
+                    "—";
+                  const screenshotUrl =
+                    lead.screenshotUrl || lead.screenshotURL || lead.screenshot;
                   const meetingUpdatedBy = lead.meetingStatusUpdatedBy;
                   const trainerReviewer = lead.reviewedBy;
                   return (
@@ -1196,6 +1258,8 @@ const MeetingCoordinatorDashboard = () => {
                         </div>
                         <span
                           className={`rounded-full px-2.5 py-1 text-[10px] font-bold ${getSubmissionStatusStyle(getSubmissionStatus(lead))}`}
+                          aria-label={`Trainer review status: ${getMeetingStatusLabel(getSubmissionStatus(lead))}`}
+                          title="Trainer review status"
                         >
                           {getMeetingStatusLabel(getSubmissionStatus(lead))}
                         </span>
@@ -1207,7 +1271,7 @@ const MeetingCoordinatorDashboard = () => {
                             Lead generator
                           </p>
                           <p className="mt-1 text-xs font-semibold text-slate-800">
-                            {leadGenerator.name || "—"}
+                            {leadGeneratorName}
                           </p>
                           {leadGenerator.email && (
                             <p className="mt-0.5 break-all text-[11px] text-slate-500">
@@ -1256,14 +1320,14 @@ const MeetingCoordinatorDashboard = () => {
                           </span>
                         )}
                       </div>
-                      {lead.screenshotUrl && (
+                      {typeof screenshotUrl === "string" && screenshotUrl && (
                         <div className="mt-3">
                           <p className="mb-1.5 text-[10px] font-bold uppercase tracking-wide text-slate-400">
                             Lead screenshot
                           </p>
                           <img
-                            src={lead.screenshotUrl}
-                            alt={`Lead screenshot for ${lead.title || "approved lead"}`}
+                            src={screenshotUrl}
+                            alt={`Lead screenshot for ${lead.title || "lead submission"}`}
                             loading="lazy"
                             className="max-h-64 w-full rounded-xl border border-slate-200 bg-white object-contain"
                           />
@@ -1470,46 +1534,46 @@ const MeetingCoordinatorDashboard = () => {
                   );
                   })}
                 </div>
-                {approvedLeads.length > APPROVED_LEADS_PAGE_SIZE && (
+                {leadSubmissions.length > LEAD_SUBMISSIONS_PAGE_SIZE && (
                   <div className="mt-5 flex flex-col gap-3 border-t border-slate-100 pt-4 sm:flex-row sm:items-center sm:justify-between">
                     <p className="text-xs text-slate-500">
                       Showing{" "}
-                      {(currentApprovedLeadsPage - 1) *
-                        APPROVED_LEADS_PAGE_SIZE +
+                      {(currentSubmissionsPage - 1) *
+                        LEAD_SUBMISSIONS_PAGE_SIZE +
                         1}
                       –
                       {Math.min(
-                        currentApprovedLeadsPage * APPROVED_LEADS_PAGE_SIZE,
-                        approvedLeads.length,
+                        currentSubmissionsPage * LEAD_SUBMISSIONS_PAGE_SIZE,
+                        leadSubmissions.length,
                       )}{" "}
-                      of {approvedLeads.length} leads
+                      of {leadSubmissions.length} submissions
                     </p>
                     <div className="flex items-center gap-2">
                       <button
                         type="button"
                         onClick={() =>
-                          setApprovedLeadsPage((current) =>
+                          setLeadSubmissionsPage((current) =>
                             Math.max(1, current - 1),
                           )
                         }
-                        disabled={currentApprovedLeadsPage === 1}
+                        disabled={currentSubmissionsPage === 1}
                         className="rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-600 disabled:cursor-not-allowed disabled:opacity-40"
                       >
                         Previous
                       </button>
                       <span className="text-xs font-medium text-slate-600">
-                        Page {currentApprovedLeadsPage} of{" "}
-                        {approvedLeadsPageCount}
+                        Page {currentSubmissionsPage} of{" "}
+                        {leadSubmissionsPageCount}
                       </span>
                       <button
                         type="button"
                         onClick={() =>
-                          setApprovedLeadsPage((current) =>
-                            Math.min(approvedLeadsPageCount, current + 1),
+                          setLeadSubmissionsPage((current) =>
+                            Math.min(leadSubmissionsPageCount, current + 1),
                           )
                         }
                         disabled={
-                          currentApprovedLeadsPage === approvedLeadsPageCount
+                          currentSubmissionsPage === leadSubmissionsPageCount
                         }
                         className="rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-600 disabled:cursor-not-allowed disabled:opacity-40"
                       >
