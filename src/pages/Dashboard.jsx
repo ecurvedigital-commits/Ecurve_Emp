@@ -34,6 +34,7 @@ import {
   RefreshCw,
   ClipboardList,
   Bell,
+  Receipt,
 } from "lucide-react";
 import {
   getTodayAttendance,
@@ -56,6 +57,7 @@ import {
   getEmployeeNotifications,
   getEmployeeProjectUploadProductivity,
   markEmployeeNotificationRead,
+  submitEmployeeExpense,
 } from "../service/api/employee";
 import ProjectTaskUploads from "./ProjectTaskUploads";
 import logo from "../assets/logo.png";
@@ -795,6 +797,7 @@ const dashboardTabs = [
   { id: "salary", label: "Salary Slip", icon: CreditCard },
   { id: "performance", label: "Performance", icon: TrendingUp },
   { id: "leave", label: "Apply Leave", icon: CalendarOff },
+  { id: "expenses", label: "Add Expense", icon: Receipt },
 ];
 
 const getInitialDashboardTab = () => {
@@ -915,6 +918,12 @@ const Dashboard = () => {
   const [leaveHistoryLoading, setLeaveHistoryLoading] = useState(false);
   const [leaveHistoryError, setLeaveHistoryError] = useState("");
   const [leaveSubmitting, setLeaveSubmitting] = useState(false);
+  const [expenseForm, setExpenseForm] = useState({
+    title: "",
+    amount: "",
+    expenseDate: getIndiaDateString(),
+  });
+  const [expenseSubmitting, setExpenseSubmitting] = useState(false);
 
   const showNotification = (message, type = "success") => {
     setToast({ show: true, message, type });
@@ -1684,6 +1693,53 @@ const Dashboard = () => {
     }
   };
 
+  const handleSubmitExpense = async (event) => {
+    event.preventDefault();
+    const title = expenseForm.title.trim();
+    const amount = Number(expenseForm.amount);
+
+    if (!title || !Number.isFinite(amount) || amount <= 0) {
+      showNotification("Enter an item name and a valid amount.", "error");
+      return;
+    }
+
+    setExpenseSubmitting(true);
+    try {
+      const response = await submitEmployeeExpense({
+        title,
+        amount,
+        expenseDate: expenseForm.expenseDate,
+      });
+
+      if (response?.success === false) {
+        showNotification(
+          response.message || "Unable to submit expense.",
+          "error",
+        );
+        return;
+      }
+
+      setExpenseForm({
+        title: "",
+        amount: "",
+        expenseDate: getIndiaDateString(),
+      });
+      showNotification(
+        response?.message ||
+          "Expense submitted to your assigned active trainer(s) for approval.",
+      );
+    } catch (error) {
+      showNotification(
+        error.response?.data?.message ||
+          error.message ||
+          "Unable to submit expense.",
+        "error",
+      );
+    } finally {
+      setExpenseSubmitting(false);
+    }
+  };
+
   const filteredTasks = assignedTasks.filter((t) => {
     if (!selectedFilterDate) return true;
     const taskDate = (t.dueDate || t.createdAt || "").split("T")[0];
@@ -2233,6 +2289,119 @@ const Dashboard = () => {
               </div>
             </div>
           </div>
+
+          {activeTab === "expenses" && (
+            <section className="mx-auto w-full max-w-3xl space-y-5">
+              <div>
+                <p className="text-xs font-bold uppercase tracking-[0.16em] text-sky-600">
+                  Employee expenses
+                </p>
+                <h1 className="mt-1 text-2xl font-extrabold text-slate-900">
+                  Add Expense
+                </h1>
+                <p className="mt-1 text-sm text-slate-500">
+                  Record a purchase and send it for approval.
+                </p>
+              </div>
+
+              <form
+                onSubmit={handleSubmitExpense}
+                className="space-y-5 rounded-3xl border border-slate-200 bg-white p-5 shadow-sm sm:p-7"
+              >
+                <div>
+                  <label
+                    htmlFor="expense-title"
+                    className="mb-1.5 block text-sm font-semibold text-slate-700"
+                  >
+                    Item name
+                  </label>
+                  <input
+                    id="expense-title"
+                    type="text"
+                    required
+                    value={expenseForm.title}
+                    onChange={(event) =>
+                      setExpenseForm((current) => ({
+                        ...current,
+                        title: event.target.value,
+                      }))
+                    }
+                    placeholder="e.g. Office supplies"
+                    className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-3 text-sm font-medium outline-none transition focus:border-sky-500 focus:bg-white"
+                  />
+                </div>
+
+                <div className="grid gap-5 sm:grid-cols-2">
+                  <div>
+                    <label
+                      htmlFor="expense-amount"
+                      className="mb-1.5 block text-sm font-semibold text-slate-700"
+                    >
+                      Price (₹)
+                    </label>
+                    <input
+                      id="expense-amount"
+                      type="number"
+                      required
+                      min="0.01"
+                      step="0.01"
+                      value={expenseForm.amount}
+                      onChange={(event) =>
+                        setExpenseForm((current) => ({
+                          ...current,
+                          amount: event.target.value,
+                        }))
+                      }
+                      placeholder="0.00"
+                      className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-3 text-sm font-medium outline-none transition focus:border-sky-500 focus:bg-white"
+                    />
+                  </div>
+                  <div>
+                    <label
+                      htmlFor="expense-date"
+                      className="mb-1.5 block text-sm font-semibold text-slate-700"
+                    >
+                      Purchase date
+                    </label>
+                    <input
+                      id="expense-date"
+                      type="date"
+                      required
+                      value={expenseForm.expenseDate}
+                      onChange={(event) =>
+                        setExpenseForm((current) => ({
+                          ...current,
+                          expenseDate: event.target.value,
+                        }))
+                      }
+                      className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-3 text-sm font-medium outline-none transition focus:border-sky-500 focus:bg-white"
+                    />
+                  </div>
+                </div>
+
+                <div className="flex items-start gap-3 rounded-2xl border border-sky-100 bg-sky-50 p-4 text-sm text-sky-800">
+                  <Receipt className="mt-0.5 h-4 w-4 shrink-0" />
+                  <p>
+                    Submitting this expense sends it to your assigned active
+                    trainer(s) for approval.
+                  </p>
+                </div>
+
+                <button
+                  type="submit"
+                  disabled={expenseSubmitting}
+                  className="flex w-full items-center justify-center gap-2 rounded-xl bg-sky-500 px-4 py-3 text-sm font-bold text-white shadow-sm shadow-sky-500/20 transition hover:bg-sky-600 disabled:cursor-not-allowed disabled:opacity-60 sm:w-auto sm:min-w-48"
+                >
+                  {expenseSubmitting ? (
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                  ) : (
+                    <Send className="h-4 w-4" />
+                  )}
+                  {expenseSubmitting ? "Submitting..." : "Submit for approval"}
+                </button>
+              </form>
+            </section>
+          )}
 
           {activeTab === "dashboard" && (
             <div className="space-y-6">

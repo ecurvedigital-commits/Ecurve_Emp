@@ -39,6 +39,19 @@ export const getEmployeeNotifications = async () => {
   return response.data;
 };
 
+export const submitEmployeeExpense = async ({
+  title,
+  amount,
+  expenseDate,
+}) => {
+  const response = await api.post("/employee/expenses", {
+    title,
+    amount,
+    expenseDate,
+  });
+  return response.data;
+};
+
 export const markEmployeeNotificationRead = async (notificationId) => {
   const response = await api.patch(
     `/employee/notifications/${notificationId}/read`,
