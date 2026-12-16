@@ -18,6 +18,8 @@ import {
   Wallet,
   XCircle,
 } from "lucide-react";
+import ClientPromisesBoard from "../components/ClientPromisesBoard";
+import FollowUpSheet from "../components/FollowUpSheet";
 import logo from "../assets/logo.png";
 import {
   getMeetingCoordinatorDashboard,
@@ -922,6 +924,12 @@ const MeetingCoordinatorDashboard = () => {
       </header>
 
       <main className="mx-auto max-w-7xl space-y-6 px-4 py-6 sm:px-6 sm:py-8 lg:px-8">
+        <ClientPromisesBoard
+          role="coordinator"
+          title="Active Client Promises"
+          compact
+        />
+        <FollowUpSheet canAdd />
         <section className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
           <div>
             <p className="text-xs font-bold uppercase tracking-[0.18em] text-indigo-600">

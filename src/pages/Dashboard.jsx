@@ -61,7 +61,13 @@ import {
   submitEmployeeExpense,
 } from "../service/api/employee";
 import ProjectTaskUploads from "./ProjectTaskUploads";
+import ClientPromisesBoard from "../components/ClientPromisesBoard";
+import NotificationBell from "../components/NotificationBell";
 import logo from "../assets/logo.png";
+import {
+  MonthlyHrmsSummary,
+  YearlyHrmsSummary,
+} from "../components/HrmsSummary";
 
 const getIndiaDateString = () => {
   const parts = new Intl.DateTimeFormat("en-IN", {
@@ -794,7 +800,7 @@ const dashboardTabs = [
   { id: "project-task-uploads", label: "Project Task Uploads", icon: UploadCloud },
   { id: "profile", label: "Profile & ID Card", icon: User },
   { id: "projects", label: "Total Projects", icon: Briefcase },
-  { id: "hrms-reports", label: "HRMS Reports", icon: FileText },
+  { id: "hrms-reports", label: "HRMS", icon: FileText },
   { id: "salary", label: "Salary Slip", icon: CreditCard },
   { id: "performance", label: "Performance", icon: TrendingUp },
   { id: "leave", label: "Apply Leave", icon: CalendarOff },
@@ -2601,6 +2607,12 @@ const Dashboard = () => {
 
           {activeTab === "dashboard" && (
             <div className="space-y-6">
+              <NotificationBell toastOnly />
+              <ClientPromisesBoard
+                role="employee"
+                title="Client promises assigned to me"
+                compact
+              />
               <div className="dashboard-enter flex flex-col gap-1 sm:flex-row sm:items-end sm:justify-between">
                 <div>
                   <p className="text-xs font-bold uppercase tracking-[0.18em] text-sky-600">
@@ -4353,10 +4365,10 @@ const Dashboard = () => {
                   Employee reports
                 </p>
                 <h2 className="mt-1 text-2xl font-extrabold tracking-tight text-slate-900">
-                  HRMS Reports
+                  My HRMS
                 </h2>
                 <p className="mt-1 text-xs text-slate-500">
-                  Select a month or year to view your HRMS report.
+                  Your own attendance and salary, month-wise or year-wise.
                 </p>
               </div>
 
@@ -4397,6 +4409,7 @@ const Dashboard = () => {
                     {reportPeriod === "monthly" ? (
                       <input
                         type="month"
+                        max={getMonthInputValue()}
                         value={monthlyReportMonth}
                         disabled={monthlyReportLoading}
                         onChange={(event) => {
@@ -4487,6 +4500,7 @@ const Dashboard = () => {
                       </div>
                     ) : monthlyReport ? (
                       <div className="grid gap-3">
+                        <MonthlyHrmsSummary report={monthlyReport} />
                         <div className="rounded-2xl border border-slate-100 bg-slate-50 p-4">
                           <h4 className="mb-3 text-xs font-bold uppercase tracking-wide text-slate-600">
                             Daily Attendance Calendar
@@ -4496,80 +4510,6 @@ const Dashboard = () => {
                             month={monthlyReportMonth}
                           />
                         </div>
-                        {(monthlyReport.summary?.sundayDeductionTriggered !==
-                          undefined ||
-                          monthlyReport.summary?.sundayDeductionDays !==
-                            undefined ||
-                          monthlyReport.salary?.sundayDeduction !== undefined) && (
-                          <div className="rounded-2xl border border-amber-100 bg-amber-50/60 p-4">
-                            <h4 className="text-xs font-bold uppercase tracking-wide text-amber-800">
-                              Sunday Deduction
-                            </h4>
-                            <div className="mt-3 grid gap-3 sm:grid-cols-3">
-                              {monthlyReport.summary?.sundayDeductionTriggered !==
-                                undefined && (
-                                <div className="rounded-xl bg-white/80 p-3">
-                                  <p className="text-[10px] font-semibold uppercase text-slate-400">
-                                    Status
-                                  </p>
-                                  <p className="mt-1 text-sm font-bold text-slate-800">
-                                    {monthlyReport.summary
-                                      .sundayDeductionTriggered
-                                      ? "Deduction triggered"
-                                      : "No deduction triggered"}
-                                  </p>
-                                </div>
-                              )}
-                              {monthlyReport.summary?.sundayDeductionDays !==
-                                undefined && (
-                                <div className="rounded-xl bg-white/80 p-3">
-                                  <p className="text-[10px] font-semibold uppercase text-slate-400">
-                                    Deduction days
-                                  </p>
-                                  <p className="mt-1 text-sm font-bold text-slate-800">
-                                    {monthlyReport.summary.sundayDeductionDays}
-                                  </p>
-                                </div>
-                              )}
-                              {monthlyReport.salary?.sundayDeduction !==
-                                undefined && (
-                                <div className="rounded-xl bg-white/80 p-3">
-                                  <p className="text-[10px] font-semibold uppercase text-slate-400">
-                                    Amount
-                                  </p>
-                                  <p className="mt-1 text-sm font-bold text-slate-800">
-                                    {typeof monthlyReport.salary
-                                      .sundayDeduction === "number"
-                                      ? `₹${monthlyReport.salary.sundayDeduction.toLocaleString("en-IN")}`
-                                      : monthlyReport.salary.sundayDeduction}
-                                  </p>
-                                </div>
-                              )}
-                            </div>
-                          </div>
-                        )}
-                        {[
-                          [
-                            "Salary",
-                            monthlyReport.salary,
-                            ["sundayDeduction"],
-                          ],
-                          [
-                            "Summary",
-                            monthlyReport.summary,
-                            ["sundayDeductionTriggered", "sundayDeductionDays"],
-                          ],
-                        ].map(([label, value, excludeKeys]) => (
-                          <div
-                            key={label}
-                            className="rounded-2xl border border-slate-100 bg-slate-50 p-4"
-                          >
-                            <h4 className="mb-3 text-xs font-bold uppercase tracking-wide text-slate-600">
-                              {label}
-                            </h4>
-                            <ReportValue value={value} excludeKeys={excludeKeys} />
-                          </div>
-                        ))}
                       </div>
                     ) : (
                       !monthlyReportError && (
@@ -4595,9 +4535,7 @@ const Dashboard = () => {
                         Loading report...
                       </div>
                     ) : yearlyReport ? (
-                      <div className="rounded-2xl border border-slate-100 bg-slate-50 p-4">
-                        <ReportValue value={yearlyReport} />
-                      </div>
+                      <YearlyHrmsSummary report={yearlyReport} />
                     ) : (
                       !yearlyReportError && (
                         <p className="rounded-xl border border-dashed border-slate-200 py-10 text-center text-xs text-slate-500">

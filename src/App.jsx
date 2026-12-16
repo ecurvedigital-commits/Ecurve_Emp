@@ -1,4 +1,5 @@
 import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
+import ChatLauncher from "./components/ChatLauncher.jsx";
 import Login from "./pages/Login";
 import PunchIn from "./pages/PunchIn";
 import Dashboard from "./pages/Dashboard";
@@ -17,25 +18,21 @@ const getDashboardPath = (accountType) => {
   if (accountType === "trainer") return "/trainer-dashboard";
   if (accountType === "content_creator") return "/content-creator-dashboard";
   if (accountType === "marketing_employee") return "/marketing-dashboard";
-  if (accountType === "meeting_coordinator") {
+  if (accountType === "meeting_coordinator")
     return "/meeting-coordinator-dashboard";
-  }
   if (accountType === "lead_generator") return "/lead-generator-dashboard";
   return "/dashboard";
 };
 
-const getLoginPath = (accountType) =>
-  accountType === "trainer"
-    ? "/trainer-login"
-    : accountType === "content_creator"
-      ? "/content-creator-login"
-      : accountType === "marketing_employee"
-        ? "/marketing-login"
-        : accountType === "meeting_coordinator"
-          ? "/meeting-coordinator-login"
-          : accountType === "lead_generator"
-            ? "/lead-generator-login"
-            : "/login";
+const getLoginPath = (accountType) => {
+  if (accountType === "trainer") return "/trainer-login";
+  if (accountType === "content_creator") return "/content-creator-login";
+  if (accountType === "marketing_employee") return "/marketing-login";
+  if (accountType === "meeting_coordinator")
+    return "/meeting-coordinator-login";
+  if (accountType === "lead_generator") return "/lead-generator-login";
+  return "/login";
+};
 
 const ProtectedRoute = ({ children, accountType = "employee" }) => {
   const token = localStorage.getItem("token");
@@ -63,8 +60,10 @@ const PublicRoute = ({ children }) => {
 };
 
 function App() {
+  const basename = import.meta.env.BASE_URL.replace(/\/+$/, "") || "/";
+
   return (
-    <BrowserRouter basename={import.meta.env.BASE_URL.replace(/\/+$/, "")}>
+    <BrowserRouter basename={basename}>
       <Routes>
         <Route path="/" element={<Navigate to="/login" replace />} />
 
@@ -76,7 +75,6 @@ function App() {
             </PublicRoute>
           }
         />
-
         <Route
           path="/trainer-login"
           element={
@@ -85,7 +83,6 @@ function App() {
             </PublicRoute>
           }
         />
-
         <Route
           path="/content-creator-login"
           element={
@@ -94,7 +91,6 @@ function App() {
             </PublicRoute>
           }
         />
-
         <Route
           path="/marketing-login"
           element={
@@ -103,7 +99,6 @@ function App() {
             </PublicRoute>
           }
         />
-
         <Route
           path="/meeting-coordinator-login"
           element={
@@ -112,7 +107,6 @@ function App() {
             </PublicRoute>
           }
         />
-
         <Route
           path="/lead-generator-login"
           element={
@@ -130,7 +124,6 @@ function App() {
             </ProtectedRoute>
           }
         />
-
         <Route
           path="/marketing-dashboard"
           element={
@@ -139,7 +132,6 @@ function App() {
             </ProtectedRoute>
           }
         />
-
         <Route
           path="/meeting-coordinator-dashboard"
           element={
@@ -148,7 +140,6 @@ function App() {
             </ProtectedRoute>
           }
         />
-
         <Route
           path="/lead-generator-dashboard"
           element={
@@ -157,7 +148,6 @@ function App() {
             </ProtectedRoute>
           }
         />
-
         <Route
           path="/trainer-dashboard"
           element={
@@ -166,7 +156,6 @@ function App() {
             </ProtectedRoute>
           }
         />
-
         <Route
           path="/punch-in"
           element={
@@ -175,7 +164,6 @@ function App() {
             </ProtectedRoute>
           }
         />
-
         <Route
           path="/dashboard"
           element={
@@ -187,6 +175,7 @@ function App() {
 
         <Route path="*" element={<Navigate to="/login" replace />} />
       </Routes>
+      <ChatLauncher />
     </BrowserRouter>
   );
 }

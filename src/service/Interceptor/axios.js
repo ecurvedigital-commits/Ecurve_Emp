@@ -3,7 +3,7 @@ import axios from "axios";
 const api = axios.create({
   baseURL:
     import.meta.env.VITE_API_BASE_URL ||
-    "https://touching-lavender-stingray-05.hostingersite.com/api",
+    "https://ecurve-erp-backend.onrender.com/api",
   timeout: 10000,
   headers: {
     "Content-Type": "application/json",

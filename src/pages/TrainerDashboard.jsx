@@ -14,6 +14,9 @@ import {
   XCircle,
 } from "lucide-react";
 import logo from "../assets/logo.png";
+import ClientPromisesBoard from "../components/ClientPromisesBoard";
+import FollowUpSheet from "../components/FollowUpSheet";
+import NotificationBell from "../components/NotificationBell";
 import {
   getTrainerLeadGeneratorLeads,
   getTrainerTaskSubmissions,
@@ -235,6 +238,8 @@ const TrainerDashboard = () => {
             <p className="text-[11px] text-slate-400">Trainer Workspace</p>
           </div>
         </div>
+        <div className="flex items-center gap-2">
+          <NotificationBell />
         <button
           onClick={handleLogout}
           className="flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-600 transition-colors hover:bg-slate-50"
@@ -242,6 +247,7 @@ const TrainerDashboard = () => {
           <LogOut className="h-4 w-4" />
           Logout
         </button>
+        </div>
       </header>
 
       <aside className="fixed bottom-0 left-0 top-16 z-20 hidden w-64 border-r border-slate-200/80 bg-white p-3 lg:block">
@@ -269,6 +275,12 @@ const TrainerDashboard = () => {
         </div>
 
         <div className="mx-auto w-full max-w-6xl space-y-6 p-4 sm:p-8">
+          <ClientPromisesBoard
+            role="trainer"
+            title="Client Promises to Assign"
+            subtitle="Pending promises made to active clients. Assign them to an employee."
+          />
+          <FollowUpSheet />
           <section className="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div>
