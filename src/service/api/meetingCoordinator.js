@@ -107,19 +107,34 @@ export const getMeetingCoordinatorTaskSummary = async (month) => {
 };
 
 export const submitMeetingCoordinatorTask = async ({
-  taskDate,
-  title,
+  taskType,
+  count,
   description,
-  screenshot,
+  screenshots = [],
 }) => {
   const formData = new FormData();
-  formData.append("taskDate", taskDate);
-  formData.append("title", title);
-  formData.append("description", description);
-  formData.append("screenshot", screenshot);
+  formData.append("taskType", taskType);
+  if (count !== undefined && count !== "") formData.append("count", count);
+  if (description) formData.append("description", description);
+  screenshots.forEach((file) => formData.append("screenshots", file));
 
   const response = await api.post("/meeting-coordinator/tasks", formData, {
     headers: { "Content-Type": "multipart/form-data" },
   });
+  return response.data;
+};
+
+export const getMeetingCoordinatorAttendanceToday = async () => {
+  const response = await api.get("/meeting-coordinator/attendance/today");
+  return response.data;
+};
+
+export const getMeetingCoordinatorAttendance = async (params) => {
+  const response = await api.get("/meeting-coordinator/attendance", { params });
+  return response.data;
+};
+
+export const getMeetingCoordinatorSalary = async () => {
+  const response = await api.get("/meeting-coordinator/salary");
   return response.data;
 };
