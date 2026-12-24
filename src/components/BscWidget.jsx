@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   ChevronLeft,
   ChevronRight,
@@ -34,6 +34,182 @@ const Avatar = ({ person, size = "h-9 w-9" }) =>
       {(person?.name || "?").charAt(0).toUpperCase()}
     </div>
   );
+
+const getMyId = () => {
+  try {
+    const t = localStorage.getItem("token") || localStorage.getItem("admin_token");
+    const payload = t.split(".")[1].replace(/-/g, "+").replace(/_/g, "/");
+    return String(JSON.parse(atob(payload)).userId);
+  } catch {
+    return "";
+  }
+};
+
+const COLORS = ["#fbbf24", "#f59e0b", "#fde68a", "#f472b6", "#60a5fa", "#34d399", "#a78bfa", "#ffffff"];
+
+const drawStar = (ctx, x, y, r, rotation) => {
+  ctx.beginPath();
+  for (let i = 0; i < 10; i++) {
+    const radius = i % 2 === 0 ? r : r * 0.45;
+    const angle = rotation + (Math.PI / 5) * i - Math.PI / 2;
+    const px = x + Math.cos(angle) * radius;
+    const py = y + Math.sin(angle) * radius;
+    if (i === 0) ctx.moveTo(px, py);
+    else ctx.lineTo(px, py);
+  }
+  ctx.closePath();
+  ctx.fill();
+};
+
+// Full-screen fireworks and falling stars behind the winner card.
+const Celebration = ({ eom, period, isMe, onClose }) => {
+  const canvasRef = useRef(null);
+
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    const ctx = canvas.getContext("2d");
+    let w = (canvas.width = window.innerWidth);
+    let h = (canvas.height = window.innerHeight);
+    const onResize = () => {
+      w = canvas.width = window.innerWidth;
+      h = canvas.height = window.innerHeight;
+    };
+    window.addEventListener("resize", onResize);
+
+    const sparks = [];
+    const stars = [];
+    const burst = (x, y) => {
+      const color = COLORS[Math.floor(Math.random() * COLORS.length)];
+      const count = 70 + Math.floor(Math.random() * 40);
+      for (let i = 0; i < count; i++) {
+        const angle = (Math.PI * 2 * i) / count;
+        const speed = 2 + Math.random() * 6;
+        sparks.push({
+          x, y,
+          vx: Math.cos(angle) * speed,
+          vy: Math.sin(angle) * speed,
+          life: 1,
+          decay: 0.008 + Math.random() * 0.01,
+          size: 2 + Math.random() * 4,
+          rot: Math.random() * 6,
+          color,
+        });
+      }
+    };
+    const spawnStar = () =>
+      stars.push({
+        x: Math.random() * w,
+        y: -20,
+        vy: 1.5 + Math.random() * 3.5,
+        vx: (Math.random() - 0.5) * 1.5,
+        size: 6 + Math.random() * 14,
+        rot: Math.random() * 6,
+        spin: (Math.random() - 0.5) * 0.12,
+        color: COLORS[Math.floor(Math.random() * COLORS.length)],
+        phase: Math.random() * 6,
+      });
+
+    for (let i = 0; i < 4; i++) {
+      setTimeout(() => burst(w * (0.2 + Math.random() * 0.6), h * (0.15 + Math.random() * 0.4)), i * 250);
+    }
+
+    let frame = 0;
+    let raf;
+    const tick = () => {
+      frame++;
+      ctx.fillStyle = "rgba(10, 8, 30, 0.25)";
+      ctx.fillRect(0, 0, w, h);
+
+      if (frame % 35 === 0) {
+        burst(w * (0.1 + Math.random() * 0.8), h * (0.1 + Math.random() * 0.5));
+      }
+      if (frame % 4 === 0) spawnStar();
+
+      for (let i = sparks.length - 1; i >= 0; i--) {
+        const p = sparks[i];
+        p.x += p.vx;
+        p.y += p.vy;
+        p.vy += 0.06;
+        p.vx *= 0.99;
+        p.life -= p.decay;
+        if (p.life <= 0) { sparks.splice(i, 1); continue; }
+        ctx.globalAlpha = p.life;
+        ctx.fillStyle = p.color;
+        drawStar(ctx, p.x, p.y, p.size, (p.rot += 0.1));
+      }
+      for (let i = stars.length - 1; i >= 0; i--) {
+        const st = stars[i];
+        st.x += st.vx;
+        st.y += st.vy;
+        st.rot += st.spin;
+        st.phase += 0.15;
+        if (st.y > h + 30) { stars.splice(i, 1); continue; }
+        ctx.globalAlpha = 0.55 + 0.45 * Math.sin(st.phase);
+        ctx.fillStyle = st.color;
+        ctx.shadowColor = st.color;
+        ctx.shadowBlur = 12;
+        drawStar(ctx, st.x, st.y, st.size, st.rot);
+        ctx.shadowBlur = 0;
+      }
+      ctx.globalAlpha = 1;
+      raf = requestAnimationFrame(tick);
+    };
+    ctx.fillStyle = "#0a081e";
+    ctx.fillRect(0, 0, w, h);
+    raf = requestAnimationFrame(tick);
+    const timer = setTimeout(onClose, 15000);
+
+    return () => {
+      cancelAnimationFrame(raf);
+      clearTimeout(timer);
+      window.removeEventListener("resize", onResize);
+    };
+  }, [onClose]);
+
+  return (
+    <div className="fixed inset-0 z-[200]">
+      <canvas ref={canvasRef} className="absolute inset-0 h-full w-full" />
+      <div className="absolute inset-0 flex items-center justify-center p-4">
+        <div className="bsc-pop relative w-full max-w-md rounded-3xl border border-amber-300/40 bg-white/10 p-8 text-center text-white shadow-2xl backdrop-blur-md">
+          <div className="text-6xl">🏆</div>
+          <p className="mt-3 text-xs font-black uppercase tracking-[0.3em] text-amber-300">
+            ⭐ Employee of the Month ⭐
+          </p>
+          <p className="mt-1 text-sm font-semibold text-amber-100">
+            {MONTHS[period.month - 1]} {period.year}
+          </p>
+          {eom.employee.profilePhoto ? (
+            <img
+              src={eom.employee.profilePhoto}
+              alt={eom.employee.name}
+              className="mx-auto mt-5 h-28 w-28 rounded-full border-4 border-amber-300 object-cover shadow-lg"
+            />
+          ) : (
+            <div className="mx-auto mt-5 flex h-28 w-28 items-center justify-center rounded-full border-4 border-amber-300 bg-amber-500/30 text-5xl font-black">
+              {eom.employee.name.charAt(0).toUpperCase()}
+            </div>
+          )}
+          <h2 className="mt-4 text-4xl font-black text-amber-300 drop-shadow">
+            {eom.employee.name}
+          </h2>
+          {eom.employee.designation && (
+            <p className="text-sm text-amber-100">{eom.employee.designation}</p>
+          )}
+          <p className="mt-4 text-base font-bold">
+            {isMe ? "Congratulations! You are the star of the month! 🎉" : "Congratulations! 🎉"}
+          </p>
+          <button
+            onClick={onClose}
+            className="mt-6 rounded-full bg-amber-400 px-8 py-2.5 text-sm font-black text-slate-900 transition hover:bg-amber-300"
+          >
+            Continue
+          </button>
+        </div>
+      </div>
+      <style>{`@keyframes bsc-pop{0%{transform:scale(.3);opacity:0}60%{transform:scale(1.08);opacity:1}100%{transform:scale(1)}}.bsc-pop{animation:bsc-pop .8s cubic-bezier(.2,.9,.3,1.2) both}`}</style>
+    </div>
+  );
+};
 
 const BscPanel = ({ onClose }) => {
   const now = new Date();
@@ -71,15 +247,7 @@ const BscPanel = ({ onClose }) => {
   const eom = data?.employeeOfTheMonth;
   const leader = data?.leader;
   const me = data?.me;
-  const myId = (() => {
-    try {
-      const t = localStorage.getItem("token") || localStorage.getItem("admin_token");
-      const payload = t.split(".")[1].replace(/-/g, "+").replace(/_/g, "/");
-      return String(JSON.parse(atob(payload)).userId);
-    } catch {
-      return "";
-    }
-  })();
+  const myId = getMyId();
 
   return (
     <div className="fixed inset-0 z-[95] flex items-end justify-center bg-slate-900/50 p-0 sm:items-center sm:p-4">
@@ -286,12 +454,26 @@ const BscPanel = ({ onClose }) => {
 const BscWidget = () => {
   const [open, setOpen] = useState(false);
   const [summary, setSummary] = useState(null);
+  const [celebrate, setCelebrate] = useState(false);
+  const closeCelebration = useCallback(() => setCelebrate(false), []);
 
   useEffect(() => {
     let alive = true;
     api
       .get("/bsc/overview")
-      .then((res) => alive && setSummary(res.data))
+      .then((res) => {
+        if (!alive) return;
+        setSummary(res.data);
+        const win = res.data.employeeOfTheMonth;
+        if (win) {
+          // Blast once per login session for each winner/month.
+          const key = `bsc-celebrated-${res.data.period.year}-${res.data.period.month}-${win.employee._id}`;
+          if (!sessionStorage.getItem(key)) {
+            sessionStorage.setItem(key, "1");
+            setCelebrate(true);
+          }
+        }
+      })
       .catch(() => {});
     return () => {
       alive = false;
@@ -315,6 +497,14 @@ const BscWidget = () => {
         <span className="truncate">{label}</span>
       </button>
       {open && <BscPanel onClose={() => setOpen(false)} />}
+      {celebrate && eom && (
+        <Celebration
+          eom={eom}
+          period={summary.period}
+          isMe={String(eom.employee._id) === getMyId()}
+          onClose={closeCelebration}
+        />
+      )}
     </>
   );
 };
