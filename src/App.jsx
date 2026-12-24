@@ -1,5 +1,6 @@
 import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
 import ChatLauncher from "./components/ChatLauncher.jsx";
+import BscLauncher from "./components/BscWidget.jsx";
 import Login from "./pages/Login";
 import PunchIn from "./pages/PunchIn";
 import Dashboard from "./pages/Dashboard";
@@ -176,6 +177,7 @@ function App() {
         <Route path="*" element={<Navigate to="/login" replace />} />
       </Routes>
       <ChatLauncher />
+      <BscLauncher />
     </BrowserRouter>
   );
 }
