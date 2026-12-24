@@ -220,6 +220,8 @@ const BscPanel = ({ onClose }) => {
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [uploading, setUploading] = useState(false);
+  const fileRef = useRef(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -237,6 +239,27 @@ const BscPanel = ({ onClose }) => {
   useEffect(() => {
     load();
   }, [load]);
+
+  const uploadPhoto = async (e) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+    setUploading(true);
+    setError("");
+    try {
+      const form = new FormData();
+      form.append("photo", file);
+      await api.put("/bsc/my-photo", form, {
+        headers: { "Content-Type": "multipart/form-data" },
+        timeout: 60000,
+      });
+      await load();
+    } catch (err) {
+      setError(err.response?.data?.message || "Could not upload the photo");
+    } finally {
+      setUploading(false);
+    }
+  };
 
   const shift = (delta) =>
     setPeriod(({ month, year }) => {
@@ -283,6 +306,32 @@ const BscPanel = ({ onClose }) => {
 
           {!loading && data && (
             <>
+              {/* Own profile photo – shown to everyone in the leaderboard and winner banner */}
+              {data.myProfile && (
+                <div className="flex items-center gap-3 rounded-2xl border border-slate-100 p-3">
+                  <Avatar person={data.myProfile} size="h-14 w-14" />
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-sm font-black text-slate-900">{data.myProfile.name}</p>
+                    <p className="text-xs text-slate-500">This photo is visible to everyone.</p>
+                  </div>
+                  <input
+                    ref={fileRef}
+                    type="file"
+                    accept="image/jpeg,image/png,image/webp,image/gif"
+                    className="hidden"
+                    onChange={uploadPhoto}
+                  />
+                  <button
+                    onClick={() => fileRef.current?.click()}
+                    disabled={uploading}
+                    className="flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3 py-2 text-xs font-bold text-white disabled:opacity-60"
+                  >
+                    {uploading && <Loader2 size={14} className="animate-spin" />}
+                    {data.myProfile.profilePhoto ? "Change photo" : "Upload photo"}
+                  </button>
+                </div>
+              )}
+
               {/* Employee of the Month / race banner */}
               {eom ? (
                 <div className="flex items-center gap-4 rounded-2xl bg-gradient-to-r from-amber-400 to-orange-500 p-4 text-white shadow">
