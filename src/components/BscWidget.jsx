@@ -52,7 +52,7 @@ const BscPanel = ({ onClose }) => {
       const res = await api.get("/bsc/overview", { params: period });
       setData(res.data);
     } catch (err) {
-      setError(err.response?.data?.message || "Scorecard load nahi ho paya");
+      setError(err.response?.data?.message || "Could not load the scorecard");
     } finally {
       setLoading(false);
     }
@@ -140,14 +140,14 @@ const BscPanel = ({ onClose }) => {
                       Race for Employee of the Month
                     </p>
                     <p className="truncate text-base font-black text-slate-900">
-                      {leader.employee.name} aage chal rahe hain
+                      {leader.employee.name} is leading
                     </p>
                     <p className="text-xs text-slate-500">Score {leader.total}/100</p>
                   </div>
                 </div>
               ) : (
                 <p className="rounded-xl bg-slate-50 p-4 text-sm text-slate-500">
-                  Is mahine ke scorecards abhi add nahi hue.
+                  No scorecards have been added for this month yet.
                 </p>
               )}
 
@@ -156,7 +156,7 @@ const BscPanel = ({ onClose }) => {
                 <section className="rounded-2xl border border-slate-100 p-4">
                   <div className="flex items-end justify-between">
                     <div>
-                      <p className="text-xs font-bold uppercase tracking-wide text-slate-400">Mera Score</p>
+                      <p className="text-xs font-bold uppercase tracking-wide text-slate-400">My Score</p>
                       <p className="text-3xl font-black text-slate-900">
                         {me.total}
                         <span className="text-base font-bold text-slate-400"> / 100</span>
@@ -173,9 +173,9 @@ const BscPanel = ({ onClose }) => {
 
                   <p className="mt-2 text-sm text-slate-600">
                     {me.isLeader
-                      ? "Aap abhi sabse aage ho! Isi tarah lage raho."
-                      : `Leader se ${me.gapToLeader} points peeche ho${
-                          me.gapToNext ? ` (agle rank se ${me.gapToNext})` : ""
+                      ? "You are in the lead right now! Keep it up."
+                      : `You are ${me.gapToLeader} points behind the leader${
+                          me.gapToNext ? ` (${me.gapToNext} behind the next rank)` : ""
                         }.`}
                   </p>
 
@@ -202,13 +202,13 @@ const BscPanel = ({ onClose }) => {
                     <div className={`mt-4 rounded-xl p-3 ${me.lowScore ? "bg-rose-50" : "bg-amber-50"}`}>
                       <p className="flex items-center gap-1.5 text-sm font-black text-slate-800">
                         <TrendingUp size={16} />
-                        {me.lowScore ? "Score kam chal raha hai – yahan se badhao" : "Ye badhao to aage nikloge"}
+                        {me.lowScore ? "Your score is low – improve here" : "Improve these to move aheadge"}
                       </p>
                       <ul className="mt-2 space-y-2">
                         {me.improvements.map((i) => (
                           <li key={i.key} className="text-xs text-slate-700">
                             <span className="font-bold">
-                              {i.label} (+{i.lost} points mil sakte hain):
+                              {i.label} (+{i.lost} points available):
                             </span>{" "}
                             {i.tip}
                           </li>
@@ -246,7 +246,7 @@ const BscPanel = ({ onClose }) => {
                           <Avatar person={row.employee} size="h-8 w-8" />
                           <span className="min-w-0 flex-1 truncate text-sm font-semibold text-slate-800">
                             {row.employee.name}
-                            {isMe && <span className="ml-1 text-xs text-indigo-600">(aap)</span>}
+                            {isMe && <span className="ml-1 text-xs text-indigo-600">(you)</span>}
                           </span>
                           {isWinner && <Trophy size={16} className="text-amber-500" />}
                           <span className="text-sm font-black text-slate-900">{row.total}</span>
@@ -260,7 +260,7 @@ const BscPanel = ({ onClose }) => {
               {data.recentAwards.length > 0 && (
                 <section>
                   <p className="mb-2 text-xs font-bold uppercase tracking-wide text-slate-400">
-                    Pichhle Employee of the Month
+                    Previous Employees of the Month
                   </p>
                   <div className="flex flex-wrap gap-2">
                     {data.recentAwards.map((a) => (
