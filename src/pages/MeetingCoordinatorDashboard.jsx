@@ -38,16 +38,14 @@ const TASK_TYPES = [
   {
     value: "email",
     label: "Email",
-    hint: "Target: 100 emails a day",
-    target: 100,
+    hint: "Emails you send",
     unit: "emails",
     icon: Mail,
   },
   {
     value: "one_to_one",
     label: "One to one",
-    hint: "Target: 50 messages a day",
-    target: 50,
+    hint: "Messages you send",
     unit: "messages",
     icon: MessageCircle,
   },
@@ -55,7 +53,6 @@ const TASK_TYPES = [
     value: "meeting_followup",
     label: "Meeting follow-up",
     hint: "Follow-ups on your meetings",
-    target: null,
     unit: "follow-ups",
     icon: PhoneCall,
   },
@@ -219,7 +216,23 @@ const MeetingCoordinatorDashboard = () => {
     coordinator?.name ||
     coordinator?.fullName ||
     "Meeting Coordinator";
-  const selectedType = getTypeConfig(taskType);
+  // Daily targets are set by the admin / trainer and sent with the summary.
+  const taskTypes = useMemo(
+    () =>
+      TASK_TYPES.map((type) => {
+        const target = Number(taskSummary?.targets?.[type.value]) || null;
+        return {
+          ...type,
+          target,
+          hint: target
+            ? `Target: ${target} ${type.unit} a day`
+            : type.hint,
+        };
+      }),
+    [taskSummary],
+  );
+  const selectedType =
+    taskTypes.find((type) => type.value === taskType) || taskTypes[2];
   const currentMonth = today.slice(0, 7);
 
   const handleLogout = () => {
@@ -428,7 +441,7 @@ const MeetingCoordinatorDashboard = () => {
                   This month by type
                 </p>
                 <div className="mt-4 space-y-3">
-                  {TASK_TYPES.map((type) => {
+                  {taskTypes.map((type) => {
                     const totals = taskSummary?.typeTotals?.[type.value];
                     const Icon = type.icon;
                     return (
@@ -520,7 +533,7 @@ const MeetingCoordinatorDashboard = () => {
                       Work type
                     </legend>
                     <div className="grid gap-2 sm:grid-cols-3">
-                      {TASK_TYPES.map((type) => {
+                      {taskTypes.map((type) => {
                         const Icon = type.icon;
                         const done = (todayGroup?.typeTotals?.[type.value]?.count) ?? 0;
                         const selected = taskType === type.value;
@@ -704,7 +717,7 @@ const MeetingCoordinatorDashboard = () => {
                                 )}
                               </h3>
                               <div className="flex flex-wrap gap-1.5 text-[10px] font-semibold">
-                                {TASK_TYPES.map((type) => {
+                                {taskTypes.map((type) => {
                                   const totals = group.typeTotals?.[type.value];
                                   if (!totals?.submissions) return null;
                                   return (
