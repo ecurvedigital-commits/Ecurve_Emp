@@ -61,6 +61,9 @@ import {
   submitEmployeeExpense,
 } from "../service/api/employee";
 import ProjectTaskUploads from "./ProjectTaskUploads";
+import MySubtasks from "../components/MySubtasks";
+import ProjectStatusForm from "../components/ProjectStatusForm";
+import MyPerformance from "../components/MyPerformance";
 import ClientPromisesBoard from "../components/ClientPromisesBoard";
 import NotificationBell from "../components/NotificationBell";
 import logo from "../assets/logo.png";
@@ -2608,6 +2611,9 @@ const Dashboard = () => {
           {activeTab === "dashboard" && (
             <div className="space-y-6">
               <NotificationBell toastOnly />
+              <MyPerformance />
+              <MySubtasks />
+              <ProjectStatusForm />
               <ClientPromisesBoard
                 role="employee"
                 title="Client promises assigned to me"

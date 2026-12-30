@@ -14,6 +14,10 @@ import {
   XCircle,
 } from "lucide-react";
 import logo from "../assets/logo.png";
+import DailyWorkReportCard from "../components/DailyWorkReportCard";
+import SubtaskBoard from "../components/SubtaskBoard";
+import ProjectUpdatesBoard from "../components/ProjectUpdatesBoard";
+import TeamPerformance from "../components/TeamPerformance";
 import ClientPromisesBoard from "../components/ClientPromisesBoard";
 import FollowUpSheet from "../components/FollowUpSheet";
 import NotificationBell from "../components/NotificationBell";
@@ -280,6 +284,10 @@ const TrainerDashboard = () => {
             title="Client Promises to Assign"
             subtitle="Pending promises made to active clients. Assign them to an employee."
           />
+          <TeamPerformance />
+          <SubtaskBoard canAssign />
+          <ProjectUpdatesBoard />
+          <DailyWorkReportCard />
           <FollowUpSheet />
           <section className="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
             <div className="flex flex-wrap items-start justify-between gap-3">

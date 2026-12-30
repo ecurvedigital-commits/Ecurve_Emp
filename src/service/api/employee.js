@@ -14,17 +14,17 @@ export const getEmployeeProjectTasks = async (assignmentId) => {
 
 export const submitEmployeeProjectTask = async (
   assignmentId,
-  { title, description, screenshot },
+  { title, description, screenshots },
 ) => {
   const formData = new FormData();
   formData.append("title", title);
   formData.append("description", description);
-  if (screenshot) formData.append("screenshot", screenshot);
+  (screenshots || []).forEach((file) => formData.append("screenshot", file));
 
   const response = await api.post(
     `/employee/client-project-assignments/${encodeURIComponent(assignmentId)}/tasks`,
     formData,
-    { headers: { "Content-Type": "multipart/form-data" } },
+    { headers: { "Content-Type": "multipart/form-data" }, timeout: 120000 },
   );
   return response.data;
 };

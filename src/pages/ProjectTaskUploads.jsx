@@ -56,7 +56,7 @@ const ProjectTaskUploads = ({
   const [refreshVersion, setRefreshVersion] = useState(0);
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
-  const [screenshot, setScreenshot] = useState(null);
+  const [screenshots, setScreenshots] = useState([]);
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState("");
   const [submitMessage, setSubmitMessage] = useState("");
@@ -137,7 +137,7 @@ const ProjectTaskUploads = ({
       const response = await submitEmployeeProjectTask(assignmentId, {
         title: title.trim(),
         description: description.trim(),
-        screenshot,
+        screenshots,
       });
       if (response?.success === false) {
         throw new Error(response.message || "Task upload failed.");
@@ -145,7 +145,7 @@ const ProjectTaskUploads = ({
       setSubmitMessage(response?.message || "Task uploaded successfully.");
       setTitle("");
       setDescription("");
-      setScreenshot(null);
+      setScreenshots([]);
       if (screenshotInputRef.current) screenshotInputRef.current.value = "";
       setTaskPage(1);
       setTasksLoading(true);
@@ -238,8 +238,8 @@ const ProjectTaskUploads = ({
                   Upload a task
                 </h3>
                 <p className="mt-1 text-xs text-slate-500">
-                  Screenshot is optional. You can upload multiple tasks per
-                  day.
+                  Screenshots are optional (up to 10). You can upload multiple
+                  tasks per day.
                 </p>
               </div>
 
@@ -274,14 +274,19 @@ const ProjectTaskUploads = ({
               <label className="flex cursor-pointer items-center gap-2 rounded-xl border border-dashed border-slate-300 bg-slate-50 px-3 py-3 text-xs font-semibold text-slate-600 hover:border-sky-300 hover:bg-sky-50">
                 <FileImage className="h-4 w-4 text-sky-500" />
                 <span className="min-w-0 flex-1 truncate">
-                  {screenshot?.name || "Attach optional screenshot"}
+                  {screenshots.length
+                    ? screenshots.map((file) => file.name).join(", ")
+                    : "Attach screenshots"}
                 </span>
                 <input
                   ref={screenshotInputRef}
                   type="file"
                   accept="image/*"
+                  multiple
                   onChange={(event) =>
-                    setScreenshot(event.target.files?.[0] || null)
+                    setScreenshots(
+                      Array.from(event.target.files || []).slice(0, 10),
+                    )
                   }
                   className="sr-only"
                 />
