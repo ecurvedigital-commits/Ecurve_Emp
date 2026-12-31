@@ -1,3 +1,6 @@
+import NotificationBell from "../components/NotificationBell";
+import MySubtasks from "../components/MySubtasks";
+import MyDocuments from "../components/MyDocuments";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import {
@@ -320,6 +323,7 @@ const MeetingCoordinatorDashboard = () => {
             </div>
           </div>
           <div className="flex shrink-0 items-center gap-2">
+            <NotificationBell />
             <CoordinatorPunchControls />
             <button
               type="button"
@@ -356,6 +360,8 @@ const MeetingCoordinatorDashboard = () => {
           <CoordinatorHrms />
         ) : (
           <>
+            <MySubtasks />
+            <MyDocuments />
             <ClientPromisesBoard
               role="coordinator"
               title="Active Client Promises"

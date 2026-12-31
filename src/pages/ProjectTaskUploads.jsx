@@ -131,6 +131,10 @@ const ProjectTaskUploads = ({
       setSubmitError("Enter both a task title and description.");
       return;
     }
+    if (!screenshots.length) {
+      setSubmitError("Attach a screenshot to upload this task.");
+      return;
+    }
 
     setSubmitting(true);
     try {
@@ -238,8 +242,8 @@ const ProjectTaskUploads = ({
                   Upload a task
                 </h3>
                 <p className="mt-1 text-xs text-slate-500">
-                  Screenshots are optional (up to 10). You can upload multiple
-                  tasks per day.
+                  At least one screenshot is required (up to 10). You can upload
+                  multiple tasks per day.
                 </p>
               </div>
 

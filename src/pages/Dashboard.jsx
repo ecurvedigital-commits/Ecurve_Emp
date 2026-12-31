@@ -61,6 +61,7 @@ import {
   submitEmployeeExpense,
 } from "../service/api/employee";
 import ProjectTaskUploads from "./ProjectTaskUploads";
+import MyDocuments from "../components/MyDocuments";
 import MySubtasks from "../components/MySubtasks";
 import ProjectStatusForm from "../components/ProjectStatusForm";
 import MyPerformance from "../components/MyPerformance";
@@ -1581,6 +1582,10 @@ const Dashboard = () => {
       showNotification("Select a task and enter today's update", "error");
       return;
     }
+    if (!taskForm.image) {
+      showNotification("Attach a screenshot to submit this task", "error");
+      return;
+    }
 
     setTaskSubmitLoading(true);
     try {
@@ -1620,6 +1625,11 @@ const Dashboard = () => {
 
   const handleClientTaskSubmit = async (e, projectId, taskId) => {
     e.preventDefault();
+
+    if (!clientScreenshot) {
+      showNotification("Attach a screenshot to submit this task", "error");
+      return;
+    }
 
     setSubmittingTaskId(taskId);
     try {
@@ -2613,6 +2623,7 @@ const Dashboard = () => {
               <NotificationBell toastOnly />
               <MyPerformance />
               <MySubtasks />
+              <MyDocuments />
               <ProjectStatusForm />
               <ClientPromisesBoard
                 role="employee"
@@ -3858,11 +3869,12 @@ const Dashboard = () => {
 
                   <div>
                     <label className="text-xs font-semibold text-slate-700 block mb-1.5">
-                      Screenshot / file (optional)
+                      Screenshot (required)
                     </label>
                     <input
                       type="file"
                       ref={fileInputRef}
+                      accept="image/*"
                       onChange={handleFileChange}
                       className="hidden"
                       id="task-image-input"
@@ -3874,7 +3886,7 @@ const Dashboard = () => {
                       <span className="truncate">
                         {taskForm.image
                           ? taskForm.image.name
-                          : "Choose a screenshot or file..."}
+                          : "Choose a screenshot..."}
                       </span>
                       <Paperclip className="h-3.5 w-3.5 text-slate-400 shrink-0 ml-2" />
                     </label>

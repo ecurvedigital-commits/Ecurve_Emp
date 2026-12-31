@@ -21,6 +21,9 @@ import TeamPerformance from "../components/TeamPerformance";
 import ClientPromisesBoard from "../components/ClientPromisesBoard";
 import FollowUpSheet from "../components/FollowUpSheet";
 import NotificationBell from "../components/NotificationBell";
+import MySubtasks from "../components/MySubtasks";
+import MyDocuments from "../components/MyDocuments";
+import OfferLetterPanel from "../components/OfferLetterPanel";
 import {
   getTrainerLeadGeneratorLeads,
   getTrainerTaskSubmissions,
@@ -286,6 +289,9 @@ const TrainerDashboard = () => {
           />
           <TeamPerformance />
           <SubtaskBoard canAssign />
+          <MySubtasks />
+          <MyDocuments />
+          <OfferLetterPanel />
           <ProjectUpdatesBoard />
           <DailyWorkReportCard />
           <FollowUpSheet />

@@ -17,6 +17,7 @@ const STYLES = {
 const SubtaskItem = ({ item, onChanged }) => {
   const [files, setFiles] = useState([]);
   const [note, setNote] = useState("");
+  const [link, setLink] = useState("");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
 
@@ -40,6 +41,7 @@ const SubtaskItem = ({ item, onChanged }) => {
     }
     const body = new FormData();
     body.append("note", note);
+    body.append("link", link);
     files.forEach((file) => body.append("screenshots", file));
     // null lets the browser set the multipart boundary itself.
     run(() =>
@@ -66,6 +68,16 @@ const SubtaskItem = ({ item, onChanged }) => {
         </span>
       </div>
       {item.details && <p className="text-xs text-slate-600">{item.details}</p>}
+      {item.link && (
+        <a
+          href={item.link}
+          target="_blank"
+          rel="noreferrer"
+          className="block truncate text-xs font-medium text-sky-600 underline"
+        >
+          {item.link}
+        </a>
+      )}
 
       {item.state !== "completed" && (
         <>
@@ -83,6 +95,13 @@ const SubtaskItem = ({ item, onChanged }) => {
             value={note}
             onChange={(event) => setNote(event.target.value)}
             placeholder="Note (optional)"
+            className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs outline-none focus:border-sky-400"
+          />
+          <input
+            value={link}
+            onChange={(event) => setLink(event.target.value)}
+            placeholder="Website link (optional)"
+            aria-label="Website link"
             className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs outline-none focus:border-sky-400"
           />
           <div className="flex flex-wrap gap-2">
@@ -134,8 +153,11 @@ const MySubtasks = () => {
     [],
   );
 
+  // Picks up newly assigned work without a page reload.
   useEffect(() => {
     load();
+    const timer = setInterval(load, 30000);
+    return () => clearInterval(timer);
   }, [load]);
 
   return (

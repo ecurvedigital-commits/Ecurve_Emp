@@ -1,3 +1,6 @@
+import NotificationBell from "../components/NotificationBell";
+import MySubtasks from "../components/MySubtasks";
+import MyDocuments from "../components/MyDocuments";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import {
@@ -638,6 +641,8 @@ const LeadGeneratorDashboard = () => {
               </p>
             </div>
           </div>
+          <div className="flex shrink-0 items-center gap-2">
+          <NotificationBell />
           <button
             type="button"
             onClick={handleLogout}
@@ -646,10 +651,13 @@ const LeadGeneratorDashboard = () => {
             <LogOut className="h-4 w-4" />
             <span className="hidden sm:inline">Log out</span>
           </button>
+          </div>
         </div>
       </header>
 
       <main className="mx-auto max-w-7xl space-y-6 px-4 py-6 sm:px-6 sm:py-8 lg:px-8">
+        <MySubtasks />
+        <MyDocuments />
         <section className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
           <div>
             <p className="text-xs font-bold uppercase tracking-[0.18em] text-violet-600">

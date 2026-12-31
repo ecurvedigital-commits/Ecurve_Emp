@@ -1,3 +1,6 @@
+import NotificationBell from "../components/NotificationBell";
+import MySubtasks from "../components/MySubtasks";
+import MyDocuments from "../components/MyDocuments";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import Webcam from "react-webcam";
@@ -634,6 +637,10 @@ const MarketingDashboard = () => {
     const form = event.currentTarget;
     setSubmitError("");
     setSuccessMessage("");
+    if (!attachment) {
+      setSubmitError("Attach a screenshot to submit this work.");
+      return;
+    }
     setSubmitting(true);
 
     try {
@@ -858,6 +865,7 @@ const MarketingDashboard = () => {
             </div>
           </div>
           <div className="flex shrink-0 items-center gap-2">
+            <NotificationBell />
             <button
               type="button"
               onClick={() => startAttendanceAction("punch-in")}
@@ -947,6 +955,8 @@ const MarketingDashboard = () => {
         )}
         {activePanel === "dashboard" ? (
           <>
+        <MySubtasks />
+        <MyDocuments />
         <section className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
           <div>
             <div className="flex items-center gap-2 text-emerald-700">
@@ -1350,10 +1360,11 @@ const MarketingDashboard = () => {
                   <label className="flex cursor-pointer items-center gap-3 rounded-xl border border-dashed border-slate-300 bg-slate-50 px-3 py-3 text-sm text-slate-600 hover:border-emerald-400">
                     <FileUp className="h-5 w-5 shrink-0 text-slate-400" />
                     <span className="min-w-0 flex-1 truncate">
-                      {attachment?.name || "Attach optional evidence"}
+                      {attachment?.name || "Attach a screenshot (required)"}
                     </span>
                     <input
                       type="file"
+                      accept="image/*"
                       onChange={(event) =>
                         setAttachment(event.target.files?.[0] || null)
                       }

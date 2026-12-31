@@ -1,3 +1,6 @@
+import NotificationBell from "../components/NotificationBell";
+import MySubtasks from "../components/MySubtasks";
+import MyDocuments from "../components/MyDocuments";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import {
@@ -434,6 +437,8 @@ const ContentCreatorDashboard = () => {
             <p className="text-[11px] text-slate-400">Welcome to Ecurve</p>
           </div>
         </div>
+        <div className="flex items-center gap-2">
+        <NotificationBell />
         <button
           type="button"
           onClick={handleLogout}
@@ -442,6 +447,7 @@ const ContentCreatorDashboard = () => {
           <LogOut className="h-4 w-4" />
           Logout
         </button>
+        </div>
       </header>
 
       <aside className="fixed bottom-0 left-0 top-16 z-20 hidden w-64 border-r border-slate-200 bg-white p-3 lg:block">

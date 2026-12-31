@@ -69,7 +69,7 @@ const SubtaskBoard = ({ canAssign = false }) => {
     api
       .get("/subtasks/options", { timeout: 60000 })
       .then(({ data }) => setOptions(data))
-      .catch(() => setError("Could not load projects and employees."));
+      .catch(() => setError("Could not load projects and team members."));
   }, [canAssign]);
 
   const change = (field) => (event) =>
@@ -175,13 +175,12 @@ const SubtaskBoard = ({ canAssign = false }) => {
           className="grid gap-2 rounded-2xl bg-slate-50 p-3 sm:grid-cols-2"
         >
           <select
-            required
             value={form.clientProjectId}
             onChange={change("clientProjectId")}
             aria-label="Project"
             className={inputClass}
           >
-            <option value="">Select project</option>
+            <option value="">No project (general task)</option>
             {options.projects.map((project) => (
               <option key={project._id} value={project._id}>
                 {project.projectName} ({project.clientName})
@@ -192,13 +191,13 @@ const SubtaskBoard = ({ canAssign = false }) => {
             required
             value={form.employeeId}
             onChange={change("employeeId")}
-            aria-label="Employee"
+            aria-label="Team member"
             className={inputClass}
           >
-            <option value="">Select employee</option>
+            <option value="">Select team member</option>
             {options.employees.map((employee) => (
               <option key={employee._id} value={employee._id}>
-                {employee.name}
+                {employee.name} - {employee.roleLabel}
               </option>
             ))}
           </select>
@@ -255,7 +254,7 @@ const SubtaskBoard = ({ canAssign = false }) => {
                       {item.employeeName}
                     </p>
                     <p className="truncate text-[11px] text-slate-500">
-                      Assigned by {item.trainerName}
+                      {item.employeeRole} · by {item.trainerName}
                     </p>
                   </div>
                 </div>
@@ -294,6 +293,16 @@ const SubtaskBoard = ({ canAssign = false }) => {
                   <p className="mt-1 text-xs text-slate-600">
                     Note: {item.note}
                   </p>
+                )}
+                {item.link && (
+                  <a
+                    href={item.link}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="mt-1 block truncate text-xs font-medium text-sky-600 underline"
+                  >
+                    {item.link}
+                  </a>
                 )}
                 <p className="mt-1 text-[11px] text-slate-500">
                   Due {item.dueDate}
