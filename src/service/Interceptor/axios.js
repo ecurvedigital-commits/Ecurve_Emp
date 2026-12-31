@@ -38,15 +38,11 @@ api.interceptors.response.use(
       const loginPath =
         accountType === "trainer"
           ? "trainer-login"
-          : accountType === "content_creator"
-            ? "content-creator-login"
             : accountType === "marketing_employee"
               ? "marketing-login"
               : accountType === "meeting_coordinator"
                 ? "meeting-coordinator-login"
-                : accountType === "lead_generator"
-                  ? "lead-generator-login"
-                  : "login";
+                : "login";
       const basePath = import.meta.env.BASE_URL.replace(/\/+$/, "");
       window.location.href = `${basePath}/${loginPath}`;
     }

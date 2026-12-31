@@ -24,10 +24,6 @@ const NoSalary = () => (
 
 export const MonthlyHrmsSummary = ({ report }) => {
   const { summary = {}, salary = {} } = report;
-  // These roles are not paid by attendance, so no cut is shown for them.
-  const hasAttendancePay = !["content_creator", "lead_generator"].includes(
-    report.employee?.role,
-  );
 
   return (
     <div className="space-y-4">
@@ -44,37 +40,35 @@ export const MonthlyHrmsSummary = ({ report }) => {
         </div>
       </div>
 
-      {hasAttendancePay && (
-        <div>
-          <h4 className="mb-2 text-xs font-bold uppercase tracking-wide text-slate-600">
-            My Salary
-          </h4>
-          {salary.base ? (
-            <>
-              <div className="grid gap-3 sm:grid-cols-3">
-                <Stat tone="blue" label="Monthly salary" value={money(salary.base)} note={`${money(salary.perDayRate)} per day`} />
-                <Stat
-                  tone="red"
-                  label="Deduction"
-                  value={money(salary.deduction)}
-                  note={
-                    salary.sundayDeduction
-                      ? `Includes ${money(salary.sundayDeduction)} Sunday deduction`
-                      : "No Sunday deduction"
-                  }
-                />
-                <Stat tone="green" label="Payable salary" value={money(salary.totalEarnedSalary)} note={`${salary.payableDays ?? 0} payable days`} />
-              </div>
-              <p className="mt-2 text-[11px] text-slate-500">
-                Estimate based on your attendance. For the current month it can
-                change until the month ends.
-              </p>
-            </>
-          ) : (
-            <NoSalary />
-          )}
-        </div>
-      )}
+      <div>
+        <h4 className="mb-2 text-xs font-bold uppercase tracking-wide text-slate-600">
+          My Salary
+        </h4>
+        {salary.base ? (
+          <>
+            <div className="grid gap-3 sm:grid-cols-3">
+              <Stat tone="blue" label="Monthly salary" value={money(salary.base)} note={`${money(salary.perDayRate)} per day`} />
+              <Stat
+                tone="red"
+                label="Deduction"
+                value={money(salary.deduction)}
+                note={
+                  salary.sundayDeduction
+                    ? `Includes ${money(salary.sundayDeduction)} Sunday deduction`
+                    : "No Sunday deduction"
+                }
+              />
+              <Stat tone="green" label="Payable salary" value={money(salary.totalEarnedSalary)} note={`${salary.payableDays ?? 0} payable days`} />
+            </div>
+            <p className="mt-2 text-[11px] text-slate-500">
+              Estimate based on your attendance. For the current month it can
+              change until the month ends.
+            </p>
+          </>
+        ) : (
+          <NoSalary />
+        )}
+      </div>
     </div>
   );
 };

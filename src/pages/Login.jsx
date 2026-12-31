@@ -32,29 +32,16 @@ const Login = () => {
       const data = await loginEmployee({ email, password });
 
       if (data.success && data.token) {
-        const account = data.user || data.employee;
-        const isContentCreator = account?.role === "content_creator";
         localStorage.setItem("token", data.token);
+        localStorage.setItem("accountType", "employee");
         localStorage.setItem(
-          "accountType",
-          isContentCreator ? "content_creator" : "employee",
+          "employee",
+          JSON.stringify(data.user || data.employee),
         );
-        if (isContentCreator) {
-          localStorage.setItem("contentCreator", JSON.stringify(account));
-        } else {
-          localStorage.setItem("employee", JSON.stringify(account));
-        }
-        setSuccessToast(
-          data.message ||
-            (isContentCreator
-              ? "Welcome to Ecurve!"
-              : "Login successful!"),
-        );
+        setSuccessToast(data.message || "Login successful!");
 
         setTimeout(() => {
-          navigate(
-            isContentCreator ? "/content-creator-dashboard" : "/dashboard",
-          );
+          navigate("/dashboard");
         }, 1500);
       } else {
         setErrorMsg(data.message || "Login failed. Please try again.");
@@ -199,15 +186,6 @@ const Login = () => {
           </Link>
         </p>
         <p className="mt-2 text-center text-xs text-slate-500">
-          Content creator?{" "}
-          <Link
-            to="/content-creator-login"
-            className="font-semibold text-sky-600 hover:text-sky-700"
-          >
-            Sign in here
-          </Link>
-        </p>
-        <p className="mt-2 text-center text-xs text-slate-500">
           Sales &amp; Marketing?{" "}
           <Link
             to="/marketing-login"
@@ -220,15 +198,6 @@ const Login = () => {
           Meeting Coordinator?{" "}
           <Link
             to="/meeting-coordinator-login"
-            className="font-semibold text-sky-600 hover:text-sky-700"
-          >
-            Sign in here
-          </Link>
-        </p>
-        <p className="mt-2 text-center text-xs text-slate-500">
-          Lead Generator?{" "}
-          <Link
-            to="/lead-generator-login"
             className="font-semibold text-sky-600 hover:text-sky-700"
           >
             Sign in here

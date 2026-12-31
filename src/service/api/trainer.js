@@ -18,13 +18,6 @@ export const getTrainerTaskSubmissions = async () => {
   return response.data;
 };
 
-export const getTrainerLeadGeneratorLeads = async ({ status } = {}) => {
-  const response = await api.get("/trainer/lead-generators/leads", {
-    params: status ? { status } : undefined,
-  });
-  return response.data;
-};
-
 export const reviewTrainerTaskSubmission = async ({
   submissionId,
   status,
@@ -37,10 +30,5 @@ export const reviewTrainerTaskSubmission = async ({
       ...(comment?.trim() ? { comment: comment.trim() } : {}),
     },
   );
-  return response.data;
-};
-
-export const deleteTrainerCreatorTask = async (taskId) => {
-  const response = await api.delete(`/trainer/creator-tasks/${taskId}`);
   return response.data;
 };

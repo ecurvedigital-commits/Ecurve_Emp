@@ -160,15 +160,6 @@ const TrainerLogin = () => {
             Sign in here
           </Link>
         </p>
-        <p className="mt-2 text-center text-xs text-slate-500">
-          Content creator?{" "}
-          <Link
-            to="/content-creator-login"
-            className="font-semibold text-sky-600 hover:text-sky-700"
-          >
-            Sign in here
-          </Link>
-        </p>
       </div>
     </div>
   );

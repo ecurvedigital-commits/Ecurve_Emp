@@ -20,10 +20,8 @@ const ROLE_LABELS = {
   hr: "HR",
   trainer: "Trainer",
   employee: "Employee",
-  content_creator: "Content Creator",
   marketing_employee: "Marketing",
   meeting_coordinator: "Meeting Coordinator",
-  lead_generator: "Lead Generator",
 };
 
 const readToken = (token) => {
