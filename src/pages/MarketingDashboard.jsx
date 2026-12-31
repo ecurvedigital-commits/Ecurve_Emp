@@ -1,5 +1,6 @@
 import NotificationBell from "../components/NotificationBell";
 import MySubtasks from "../components/MySubtasks";
+import MyAttendance from "../components/MyAttendance";
 import MyDocuments from "../components/MyDocuments";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
@@ -956,6 +957,7 @@ const MarketingDashboard = () => {
         {activePanel === "dashboard" ? (
           <>
         <MySubtasks />
+        <MyAttendance />
         <MyDocuments />
         <section className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
           <div>

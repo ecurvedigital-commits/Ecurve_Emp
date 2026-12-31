@@ -1,5 +1,6 @@
 import NotificationBell from "../components/NotificationBell";
 import MySubtasks from "../components/MySubtasks";
+import MyAttendance from "../components/MyAttendance";
 import MyDocuments from "../components/MyDocuments";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
@@ -1123,6 +1124,9 @@ const ContentCreatorDashboard = () => {
             <EmptyState message="Creator dashboard data is unavailable." />
           )
         )}
+        <MySubtasks />
+        <MyAttendance />
+        <MyDocuments />
         </div>
       </main>
     </div>

@@ -22,6 +22,7 @@ import ClientPromisesBoard from "../components/ClientPromisesBoard";
 import FollowUpSheet from "../components/FollowUpSheet";
 import NotificationBell from "../components/NotificationBell";
 import MySubtasks from "../components/MySubtasks";
+import MyAttendance from "../components/MyAttendance";
 import MyDocuments from "../components/MyDocuments";
 import OfferLetterPanel from "../components/OfferLetterPanel";
 import {
@@ -290,6 +291,7 @@ const TrainerDashboard = () => {
           <TeamPerformance />
           <SubtaskBoard canAssign />
           <MySubtasks />
+          <MyAttendance />
           <MyDocuments />
           <OfferLetterPanel />
           <ProjectUpdatesBoard />

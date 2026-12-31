@@ -1,5 +1,6 @@
 import NotificationBell from "../components/NotificationBell";
 import MySubtasks from "../components/MySubtasks";
+import MyAttendance from "../components/MyAttendance";
 import MyDocuments from "../components/MyDocuments";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
@@ -361,6 +362,7 @@ const MeetingCoordinatorDashboard = () => {
         ) : (
           <>
             <MySubtasks />
+            <MyAttendance />
             <MyDocuments />
             <ClientPromisesBoard
               role="coordinator"

@@ -1,5 +1,6 @@
 import NotificationBell from "../components/NotificationBell";
 import MySubtasks from "../components/MySubtasks";
+import MyAttendance from "../components/MyAttendance";
 import MyDocuments from "../components/MyDocuments";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
@@ -657,6 +658,7 @@ const LeadGeneratorDashboard = () => {
 
       <main className="mx-auto max-w-7xl space-y-6 px-4 py-6 sm:px-6 sm:py-8 lg:px-8">
         <MySubtasks />
+        <MyAttendance />
         <MyDocuments />
         <section className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
           <div>

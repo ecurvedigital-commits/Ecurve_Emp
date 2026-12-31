@@ -24,6 +24,10 @@ const NoSalary = () => (
 
 export const MonthlyHrmsSummary = ({ report }) => {
   const { summary = {}, salary = {} } = report;
+  // These roles are not paid by attendance, so no cut is shown for them.
+  const hasAttendancePay = !["content_creator", "lead_generator"].includes(
+    report.employee?.role,
+  );
 
   return (
     <div className="space-y-4">
@@ -31,43 +35,46 @@ export const MonthlyHrmsSummary = ({ report }) => {
         <h4 className="mb-2 text-xs font-bold uppercase tracking-wide text-slate-600">
           My Attendance
         </h4>
-        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-          <Stat tone="green" label="Present" value={summary.present ?? 0} note={`${summary.workingDays ?? 0} working days`} />
+        <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
+          <Stat tone="green" label="Full day" value={summary.present ?? 0} note={`${summary.workingDays ?? 0} working days`} />
           <Stat tone="red" label="Absent" value={summary.absent ?? 0} />
-          <Stat tone="orange" label="Half day" value={summary.halfDay ?? 0} />
+          <Stat tone="blue" label="Short leave" value={summary.shortLeave ?? 0} note="7 to 9 hours" />
+          <Stat tone="orange" label="Half day" value={summary.halfDay ?? 0} note="5 to 7 hours" />
           <Stat tone="purple" label="Leave" value={summary.leaves ?? 0} note={`${summary.paidCasualLeaveDays ?? 0} paid casual`} />
         </div>
       </div>
 
-      <div>
-        <h4 className="mb-2 text-xs font-bold uppercase tracking-wide text-slate-600">
-          My Salary
-        </h4>
-        {salary.base ? (
-          <>
-            <div className="grid gap-3 sm:grid-cols-3">
-              <Stat tone="blue" label="Monthly salary" value={money(salary.base)} note={`${money(salary.perDayRate)} per day`} />
-              <Stat
-                tone="red"
-                label="Deduction"
-                value={money(salary.deduction)}
-                note={
-                  salary.sundayDeduction
-                    ? `Includes ${money(salary.sundayDeduction)} Sunday deduction`
-                    : "No Sunday deduction"
-                }
-              />
-              <Stat tone="green" label="Payable salary" value={money(salary.totalEarnedSalary)} note={`${salary.payableDays ?? 0} payable days`} />
-            </div>
-            <p className="mt-2 text-[11px] text-slate-500">
-              Estimate based on your attendance. For the current month it can
-              change until the month ends.
-            </p>
-          </>
-        ) : (
-          <NoSalary />
-        )}
-      </div>
+      {hasAttendancePay && (
+        <div>
+          <h4 className="mb-2 text-xs font-bold uppercase tracking-wide text-slate-600">
+            My Salary
+          </h4>
+          {salary.base ? (
+            <>
+              <div className="grid gap-3 sm:grid-cols-3">
+                <Stat tone="blue" label="Monthly salary" value={money(salary.base)} note={`${money(salary.perDayRate)} per day`} />
+                <Stat
+                  tone="red"
+                  label="Deduction"
+                  value={money(salary.deduction)}
+                  note={
+                    salary.sundayDeduction
+                      ? `Includes ${money(salary.sundayDeduction)} Sunday deduction`
+                      : "No Sunday deduction"
+                  }
+                />
+                <Stat tone="green" label="Payable salary" value={money(salary.totalEarnedSalary)} note={`${salary.payableDays ?? 0} payable days`} />
+              </div>
+              <p className="mt-2 text-[11px] text-slate-500">
+                Estimate based on your attendance. For the current month it can
+                change until the month ends.
+              </p>
+            </>
+          ) : (
+            <NoSalary />
+          )}
+        </div>
+      )}
     </div>
   );
 };
@@ -100,10 +107,10 @@ export const YearlyHrmsSummary = ({ report }) => {
     <div className="space-y-3">
       {!hasSalary && <NoSalary />}
       <div className="overflow-x-auto rounded-2xl border border-slate-200">
-        <table className="w-full min-w-[620px] text-left text-xs">
+        <table className="w-full min-w-[700px] text-left text-xs">
           <thead className="bg-slate-50 text-[11px] uppercase text-slate-500">
             <tr>
-              {["Month", "Present", "Absent", "Half day", "Leave", "Deduction", "Payable salary"].map(
+              {["Month", "Full day", "Absent", "Short leave", "Half day", "Leave", "Deduction", "Payable salary"].map(
                 (heading) => (
                   <th key={heading} className="px-4 py-3 font-bold">
                     {heading}
@@ -118,6 +125,7 @@ export const YearlyHrmsSummary = ({ report }) => {
                 <td className="px-4 py-3 font-bold">{month.month}</td>
                 <td className="px-4 py-3 text-emerald-700">{month.present}</td>
                 <td className="px-4 py-3 text-rose-700">{month.absent}</td>
+                <td className="px-4 py-3">{month.shortLeave}</td>
                 <td className="px-4 py-3">{month.halfDay}</td>
                 <td className="px-4 py-3">{month.leaves}</td>
                 <td className="px-4 py-3">{hasSalary ? money(month.deduction) : "—"}</td>
@@ -130,6 +138,7 @@ export const YearlyHrmsSummary = ({ report }) => {
               <td className="px-4 py-3">Total</td>
               <td className="px-4 py-3">{total("present")}</td>
               <td className="px-4 py-3">{total("absent")}</td>
+              <td className="px-4 py-3">{total("shortLeave")}</td>
               <td className="px-4 py-3">{total("halfDay")}</td>
               <td className="px-4 py-3">{total("leaves")}</td>
               <td className="px-4 py-3">{hasSalary ? money(total("deduction")) : "—"}</td>
